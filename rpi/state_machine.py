@@ -28,6 +28,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from config import PAYOUT_RATES, CONFIDENCE_THRESHOLD, BIN_ALERT_THRESHOLD_PERCENT
 from hardware.controller import HardwareController
 from cloud.supabase_client import SupabaseClient
+from store import store as data_store
+from events import bus
 
 
 # ─────────────────────────────────────────────
@@ -60,6 +62,9 @@ class JunkVendMachine:
 
         # Current transaction context (cleared at the start of each transaction)
         self.ctx = {}
+
+        data_store.update_telemetry(fsm_state=State.IDLE, status="ONLINE")
+        bus.publish({"type": "update"})
 
         print("\n" + "=" * 50)
         print("  JunkVend — Smart Reverse Vending Machine")
@@ -146,11 +151,16 @@ class JunkVendMachine:
             time.sleep(1)
             return
 
-        # Look up the citizen in the cloud database
-        citizen = self.cloud.get_citizen(qcitizen_id)
+        # Look up the citizen: local ledger first, cloud as source/fallback
+        citizen = data_store.get_citizen(qcitizen_id)
 
         if not citizen:
-            print(f"[SCANNING_ID] ❌ QCitizen ID '{qcitizen_id}' not found in database.")
+            cloud_citizen = self.cloud.get_citizen(qcitizen_id)
+            if cloud_citizen:
+                citizen = data_store.upsert_citizen(cloud_citizen)
+
+        if not citizen:
+            print(f"[SCANNING_ID] ? QCitizen ID '{qcitizen_id}' not found in database.")
             self._notify_ui("ERROR", {"message": "QCitizen ID not recognized. Please register at the Barangay Hall."})
             time.sleep(3)
             self._transition(State.IDLE)
@@ -207,19 +217,25 @@ class JunkVendMachine:
         # Reject non-PET items
         if class_name == "non_pet":
             self.ctx["reject_reason"] = "Object is not a recyclable PET plastic bottle."
-            print(f"[CLASSIFYING] ❌ Rejected: non-PET object detected ({confidence*100:.1f}%)")
+            self.ctx["model_class"] = class_name
+            print(f"[CLASSIFYING] ? Rejected: non-PET object detected ({confidence*100:.1f}%)")
+            self._record_rejection("non_pet", 0.0, self.ctx["reject_reason"])
             self._transition(State.REJECTED)
             return
 
         # Reject if confidence is too low (unsure what it is)
         if class_name == "empty_cradle" or confidence < CONFIDENCE_THRESHOLD:
             self.ctx["reject_reason"] = "Could not identify the bottle. Please try again."
-            print(f"[CLASSIFYING] ❌ Low confidence or empty cradle ({confidence*100:.1f}%)")
+            self.ctx["model_class"] = class_name
+            print(f"[CLASSIFYING] ? Low confidence or empty cradle ({confidence*100:.1f}%)")
+            if class_name != "empty_cradle":
+                self._record_rejection("unknown", 0.0, self.ctx["reject_reason"])
             self._transition(State.REJECTED)
             return
 
         # Valid PET bottle classified
         self.ctx["bottle_category"] = class_name
+        self.ctx["model_class"]     = class_name
         self.ctx["ai_confidence"]   = confidence
         print(f"[CLASSIFYING] ✅ Accepted: {class_name} ({confidence*100:.1f}% confidence)")
         self._transition(State.WEIGHING)
@@ -241,6 +257,7 @@ class JunkVendMachine:
                 "Bottle appears to contain liquid or foreign objects. "
                 "Please empty the bottle before depositing."
             )
+            self._record_rejection(category, weight, self.ctx["reject_reason"])
             print(f"[WEIGHING] ❌ Weight validation FAILED: {weight}g for {category}")
             self.hw.reject_bottle()
             self._transition(State.REJECTED)
@@ -255,10 +272,30 @@ class JunkVendMachine:
         category = self.ctx["bottle_category"]
         weight   = self.ctx["weight_g"]
 
+        current = data_store.get_citizen(citizen["qcitizen_id"]) or citizen
         credit_amount = PAYOUT_RATES.get(category, 0.00)
-        new_balance   = citizen["balance"] + credit_amount
 
-        print(f"\n[{State.PROCESSING}] 💰 Crediting PHP {credit_amount:.2f} to {citizen['name']}")
+        print(f"\n[{State.PROCESSING}] ?? Crediting PHP {credit_amount:.2f} to {current['name']}")
+
+        # Generate transaction reference number
+        ref_no = f"JV-{datetime.datetime.now().strftime('%Y%m%d')}-{str(uuid.uuid4())[:6].upper()}"
+        tx = data_store.add_deposit(
+            qcitizen_id=current["qcitizen_id"],
+            citizen_name=current["name"],
+            category=category,
+            weight_g=weight,
+            payout=credit_amount,
+            status="accepted",
+            reference_no=ref_no,
+            model_class=self.ctx.get("model_class"),
+        )
+        new_balance = tx["new_balance"]
+
+        self.ctx["reference_no"]   = ref_no
+        self.ctx["credited_amount"] = credit_amount
+        self.ctx["new_balance"]    = new_balance
+        self.ctx["citizen"]        = {**current, "balance": new_balance}
+
         print(f"            New Balance: PHP {new_balance:.2f}")
         self._notify_ui("PROCESSING", {
             "message": f"Credited PHP {credit_amount:.2f}!",
@@ -266,24 +303,16 @@ class JunkVendMachine:
             "new_balance": new_balance
         })
 
-        # Generate transaction reference number
-        ref_no = f"JV-{datetime.datetime.now().strftime('%Y%m%d')}-{str(uuid.uuid4())[:6].upper()}"
-        self.ctx["reference_no"]   = ref_no
-        self.ctx["credited_amount"] = credit_amount
-        self.ctx["new_balance"]    = new_balance
-
-        # Save to cloud (or local SQLite if offline)
+        # Mirror the transaction and balance to the cloud (mock or Supabase)
         self.cloud.record_transaction({
-            "citizen_id":       citizen["qcitizen_id"],
+            "citizen_id":       current["qcitizen_id"],
             "bottle_category":  category,
             "weight_g":         weight,
             "credited_amount":  credit_amount,
             "new_balance":      new_balance,
             "reference_no":     ref_no,
         })
-
-        # Update citizen balance in cloud
-        self.cloud.update_balance(citizen["qcitizen_id"], new_balance)
+        self.cloud.update_balance(current["qcitizen_id"], new_balance)
 
         # Physically route the bottle into storage
         self.hw.accept_bottle()
@@ -291,6 +320,7 @@ class JunkVendMachine:
         # Check bin fill level and alert if needed
         self._check_bin_level()
 
+        bus.publish({"type": "update"})
         self._transition(State.PRINTING)
 
     def _handle_printing(self):
@@ -348,6 +378,8 @@ class JunkVendMachine:
         """Moves the FSM to a new state."""
         print(f"[FSM] ── {self.state} → {new_state}")
         self.state = new_state
+        data_store.update_telemetry(fsm_state=new_state)
+        bus.publish({"type": "status", "state": new_state})
 
     def _reset_context(self):
         """Clears the transaction context for a fresh transaction."""
@@ -359,14 +391,39 @@ class JunkVendMachine:
             "new_balance":      None,
             "reference_no":     None,
             "reject_reason":    None,
+            "model_class":      None,
         }
+
+    def _record_rejection(self, category, weight_g, reason):
+        citizen = self.ctx.get("citizen")
+        if not citizen:
+            return
+        ref_no = f"JV-{datetime.datetime.now().strftime('%Y%m%d')}-{str(uuid.uuid4())[:6].upper()}"
+        data_store.add_deposit(
+            qcitizen_id=citizen["qcitizen_id"],
+            citizen_name=citizen["name"],
+            category=category,
+            weight_g=weight_g,
+            payout=0.0,
+            status="rejected",
+            reference_no=ref_no,
+            model_class=self.ctx.get("model_class"),
+            reason=reason,
+        )
+        self.ctx["reference_no"] = ref_no
+        print(f"[LEDGER] Rejected attempt recorded: {ref_no}")
+        bus.publish({"type": "update"})
 
     def _check_bin_level(self):
         """Reads the ultrasonic sensor and sends an SMS alert if bin is nearly full."""
         fill_pct = self.hw.read_bin_fill_percent()
+        raised = data_store.update_telemetry(
+            fill_pct=fill_pct,
+            distance_cm=round(60.0 * (1 - fill_pct / 100.0), 1),
+        )
         print(f"[FSM] 📦 Bin fill level: {fill_pct}%")
 
-        if fill_pct >= BIN_ALERT_THRESHOLD_PERCENT:
+        if raised:
             print(f"[FSM] 🚨 Bin is {fill_pct}% full! Sending SMS alert to barangay...")
             self._send_sms_alert(fill_pct)
 
@@ -405,4 +462,5 @@ class JunkVendMachine:
         """
         import json
         payload = json.dumps({"state": state, "data": data})
+        bus.publish({"type": "kiosk", "state": state, "data": data})
         print(f"[UI] 📤 → {payload}")

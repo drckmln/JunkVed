@@ -90,6 +90,13 @@ BARANGAY_CONTACT_NUMBER = os.getenv("BARANGAY_CONTACT_NUMBER", "09XXXXXXXXX")
 # ─────────────────────────────────────────────
 OFFLINE_DB_PATH = "offline_transactions.db"
 
+STORE_DB_PATH = os.getenv("JUNKVEND_DB", os.path.join(_BASE_DIR, "junkvend.db"))
+
+WEB_HOST = os.getenv("JUNKVEND_WEB_HOST", "0.0.0.0")
+WEB_PORT = int(os.getenv("JUNKVEND_WEB_PORT", "8000"))
+DASHBOARD_DIR = os.path.join(os.path.dirname(_BASE_DIR), "dashboard")
+DEMO_ACTIONS_ENABLED = USE_MOCK_HARDWARE
+
 # ─────────────────────────────────────────────
 # DISPLAY / KIOSK SERVER
 # The Python backend hosts a local WebSocket server.

@@ -136,6 +136,17 @@ class HardwareController:
         """Sends receipt data to the thermal printer."""
         self.printer.print_receipt(data)
 
+    def set_mock_fill(self, fill_pct: float):
+        """Sets the mock ultrasonic fill level (used by the dashboard demo controls)."""
+        if self.mock:
+            self.ultrasonic._simulated_fill_cm = max(
+                0.0, 60.0 * (1.0 - max(0.0, min(100.0, fill_pct)) / 100.0)
+            )
+
+    def reset_mock_bin(self):
+        """Resets the mock bin to an empty state after a collection."""
+        self.set_mock_fill(8.0)
+
     # ─────────────────────────────────────────────────────────────────
     # REAL HARDWARE INITIALIZATION (runs only when USE_MOCK_HARDWARE=False)
     # ─────────────────────────────────────────────────────────────────

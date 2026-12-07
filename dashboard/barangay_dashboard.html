@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JunkVend - Barangay Admin Dashboard</title>
+<style>
+:root{
+  --bg:#eef3f1; --card:#ffffff; --ink:#12211d; --muted:#5d716b;
+  --line:#dbe6e2; --brand:#0e6251; --brand2:#117864; --mint:#10b981;
+  --amber:#f59e0b; --red:#dc2626; --blue:#2980b9; --violet:#7d3c98;
+  --radius:14px; --shadow:0 1px 2px rgba(16,40,34,.05),0 8px 24px rgba(16,40,34,.06);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;
+  background:var(--bg);color:var(--ink);display:flex;min-height:100vh;font-size:14px;
+}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+
+.sidebar{
+  width:236px;flex:0 0 236px;background:linear-gradient(180deg,#0b3f35 0%,#0e6251 100%);
+  color:#eaf6f2;display:flex;flex-direction:column;padding:20px 14px;position:sticky;top:0;height:100vh;
+}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 6px 18px;border-bottom:1px solid rgba(255,255,255,.12)}
+.brand-mark{width:38px;height:38px;border-radius:10px;background:rgba(255,255,255,.10);display:grid;place-items:center;flex:none}
+.brand h1{font-size:16px;letter-spacing:.2px;line-height:1.15}
+.brand small{display:block;font-weight:400;color:#a8cfc5;font-size:11px;margin-top:2px}
+.nav{margin-top:16px;display:flex;flex-direction:column;gap:4px}
+.nav a{
+  display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;color:#c8e4dc;
+  text-decoration:none;font-weight:500;font-size:13.5px;
+}
+.nav a svg{opacity:.85}
+.nav a:hover{background:rgba(255,255,255,.08);color:#fff}
+.nav a.active{background:rgba(255,255,255,.14);color:#fff;box-shadow:inset 3px 0 0 #34d399}
+.nav .badge{margin-left:auto;background:#dc2626;color:#fff;font-size:10.5px;font-weight:700;border-radius:999px;padding:1px 7px;line-height:1.6}
+.side-card{
+  margin-top:auto;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.10);
+  border-radius:12px;padding:12px;font-size:12px;color:#cfe8e1;
+}
+.side-card .row{display:flex;justify-content:space-between;padding:3px 0}
+.side-card strong{color:#fff;font-weight:600}
+.side-user{display:flex;align-items:center;gap:9px;margin-top:14px;padding:8px 6px 0;border-top:1px solid rgba(255,255,255,.12);font-size:12px}
+.side-user .avatar{width:30px;height:30px;border-radius:50%;background:#34d399;color:#063e33;font-weight:700;display:grid;place-items:center;font-size:11px}
+.side-user span{color:#a8cfc5}
+
+.main{flex:1;min-width:0;padding:22px 26px 40px}
+.topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+.topbar h2{font-size:21px;letter-spacing:-.3px}
+.topbar p{color:var(--muted);font-size:12.5px;margin-top:3px}
+.top-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pill{
+  display:inline-flex;align-items:center;gap:7px;background:#fff;border:1px solid var(--line);
+  border-radius:999px;padding:7px 12px;font-size:12px;font-weight:600;color:var(--muted);box-shadow:var(--shadow);
+}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 3px rgba(16,185,129,.18)}
+.dot.live{animation:pulse 1.6s infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 3px rgba(16,185,129,.18)}50%{box-shadow:0 0 0 6px rgba(16,185,129,.05)}}
+.clock{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600}
+
+.alert-banner{
+  display:none;align-items:center;gap:12px;background:#fff7ed;border:1px solid #fed7aa;color:#7c2d12;
+  border-radius:var(--radius);padding:12px 16px;margin-bottom:16px;box-shadow:var(--shadow);
+}
+.alert-banner.show{display:flex}
+.alert-banner.critical{background:#fef2f2;border-color:#fecaca;color:#7f1d1d}
+.alert-banner .icon{width:34px;height:34px;border-radius:9px;background:#fdba74;display:grid;place-items:center;flex:none}
+.alert-banner.critical .icon{background:#fca5a5}
+.alert-banner strong{display:block;font-size:13.5px}
+.alert-banner span{font-size:12.5px;opacity:.85}
+.alert-banner .spacer{flex:1}
+.btn{
+  display:inline-flex;align-items:center;gap:7px;border-radius:9px;padding:8px 13px;
+  font-size:12.5px;font-weight:600;border:1px solid var(--line);background:#fff;color:var(--ink);
+  transition:transform .06s ease, background .15s ease;box-shadow:var(--shadow);
+}
+.btn:hover{background:#f6faf8}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--brand2);border-color:var(--brand2);color:#fff}
+.btn.primary:hover{background:#0f6b5b}
+.btn.ghost{background:transparent;box-shadow:none}
+.btn.danger{background:#fff1f2;border-color:#fecdd3;color:#b91c1c}
+
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-bottom:16px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 15px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.kpi .label{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+.kpi .value{font-size:26px;font-weight:700;letter-spacing:-.6px;margin-top:8px;font-variant-numeric:tabular-nums}
+.kpi .sub{font-size:11.5px;color:var(--muted);margin-top:3px}
+.kpi .spark{position:absolute;right:12px;top:12px;width:34px;height:34px;border-radius:9px;display:grid;place-items:center}
+.kpi .trend{font-weight:700}
+.up{color:#047857}.down{color:#b91c1c}
+.tile-green{background:#e7f6ef;color:#047857}
+.tile-blue{background:#e8f1fb;color:#1d4ed8}
+.tile-amber{background:#fef4e2;color:#b45309}
+.tile-violet{background:#f3ecf9;color:#7d3c98}
+.tile-teal{background:#e5f5f1;color:#0e6251}
+
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.span-8{grid-column:span 8}.span-7{grid-column:span 7}.span-5{grid-column:span 5}
+.span-4{grid-column:span 4}.span-6{grid-column:span 6}.span-12{grid-column:span 12}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);display:flex;flex-direction:column;min-width:0}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.card-head h3{font-size:13.5px;letter-spacing:.1px}
+.card-head .hint{font-size:11.5px;color:var(--muted);font-weight:500}
+.card-body{padding:16px;flex:1}
+
+.gauge-wrap{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
+.gauge{position:relative;width:172px;height:172px;flex:none}
+.gauge svg{transform:rotate(-90deg)}
+.gauge .center,.donut-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center}
+.gauge .center .pct{font-size:34px;font-weight:800;letter-spacing:-1px;line-height:1}
+.gauge .center .cap{font-size:11px;color:var(--muted);line-height:1.2}
+.gauge-meta{flex:1;min-width:180px}
+.meta-row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px dashed var(--line);font-size:12.5px}
+.meta-row:last-child{border-bottom:0}
+.meta-row .k{color:var(--muted)}
+.meta-row .v{font-weight:600;font-variant-numeric:tabular-nums}
+.threshold{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.tag{font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:999px;letter-spacing:.3px}
+.tag.ok{background:#e7f6ef;color:#047857}
+.tag.warn{background:#fef4e2;color:#b45309}
+.tag.crit{background:#fee2e2;color:#b91c1c}
+.tag.neutral{background:#eef2f1;color:#52655f}
+.tag.info{background:#e8f1fb;color:#1d4ed8}
+
+.chart{width:100%;height:190px}
+.bars{display:flex;align-items:flex-end;gap:14px;height:158px;padding:10px 4px 0}
+.bar-col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px;height:100%}
+.bar-track{width:100%;max-width:38px;height:100%;display:flex;align-items:flex-end}
+.bar{width:100%;border-radius:6px 6px 3px 3px;background:linear-gradient(180deg,#34d399,#0e9f6e);min-height:4px;transition:height .5s ease}
+.bar.today{background:linear-gradient(180deg,#0e6251,#117864);box-shadow:0 4px 12px rgba(14,98,81,.25)}
+.bar-lbl{font-size:11px;color:var(--muted);font-weight:600}
+.bar-val{font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+.alerts-list{display:flex;flex-direction:column;gap:12px}
+.alert-item{display:flex;gap:11px}
+.alert-item .bullet{width:30px;height:30px;border-radius:9px;flex:none;display:grid;place-items:center}
+.alert-item .txt strong{display:block;font-size:12.5px}
+.alert-item .txt span{font-size:11.5px;color:var(--muted);display:block;margin-top:1px;line-height:1.45}
+.bullet.crit{background:#fee2e2;color:#b91c1c}
+.bullet.warn{background:#fef4e2;color:#b45309}
+.bullet.ok{background:#e7f6ef;color:#047857}
+.bullet.info{background:#e8f1fb;color:#1d4ed8}
+
+.table-wrap{overflow:auto;max-height:352px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+thead th{
+  position:sticky;top:0;background:#f7faf9;color:var(--muted);text-align:left;font-size:10.5px;
+  text-transform:uppercase;letter-spacing:.6px;padding:9px 14px;border-bottom:1px solid var(--line);z-index:1;
+}
+tbody td{padding:10px 14px;border-bottom:1px solid #edf3f1;white-space:nowrap}
+tbody tr:hover{background:#f9fcfb}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.mono{font-family:Consolas,"Cascadia Mono",monospace;font-size:11.5px;color:#39534c}
+.citizen{display:flex;align-items:center;gap:8px}
+.citizen .avatar{width:26px;height:26px;border-radius:50%;background:#e5f5f1;color:#0e6251;font-weight:700;font-size:10px;display:grid;place-items:center;flex:none}
+.status{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700}
+.status::before{content:"";width:6px;height:6px;border-radius:50%}
+.status.accepted{color:#047857}.status.accepted::before{background:#10b981}
+.status.rejected{color:#b91c1c}.status.rejected::before{background:#ef4444}
+.status.pending{color:#b45309}.status.pending::before{background:#f59e0b}
+.status.completed{color:#1d4ed8}.status.completed::before{background:#3b82f6}
+
+.donut-wrap{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.donut{width:140px;height:140px;border-radius:50%;position:relative;flex:none;transition:background .4s ease}
+.donut::after{content:"";position:absolute;inset:19px;background:#fff;border-radius:50%}
+.donut-center{z-index:1}
+.donut-center .d{font-size:24px;font-weight:800;letter-spacing:-.7px;line-height:1}
+.donut-center .t{font-size:10.5px;color:var(--muted);line-height:1.2}
+.legend{flex:1;min-width:150px;display:flex;flex-direction:column;gap:8px}
+.legend .li{display:flex;align-items:center;gap:8px;font-size:12px}
+.legend .sw{width:10px;height:10px;border-radius:3px;flex:none}
+.legend .li span{color:var(--muted)}
+.legend .li b{margin-left:auto;font-variant-numeric:tabular-nums}
+
+.list{display:flex;flex-direction:column}
+.list .li{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px dashed var(--line);font-size:12.5px}
+.list .li:last-child{border-bottom:0}
+.list .li .ic{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;flex:none}
+.list .li strong{display:block;font-size:12.5px}
+.list .li span{display:block;color:var(--muted);font-size:11.5px;margin-top:1px}
+
+.toolbar{display:flex;gap:8px;flex-wrap:wrap}
+.toast{
+  position:fixed;right:22px;bottom:22px;background:#0e6251;color:#fff;padding:11px 16px;border-radius:10px;
+  font-size:12.5px;font-weight:500;box-shadow:0 12px 30px rgba(14,98,81,.35);opacity:0;transform:translateY(8px);
+  pointer-events:none;transition:all .25s ease;z-index:50;max-width:340px;
+}
+.toast.show{opacity:1;transform:translateY(0)}
+.toast.warn{background:#b45309}
+.toast.err{background:#b91c1c}
+
+.foot{margin-top:22px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:11.5px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (max-width:1180px){
+  .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .span-8,.span-7,.span-5,.span-4,.span-6{grid-column:span 12}
+}
+@media (max-width:860px){
+  .sidebar{display:none}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .main{padding:16px}
+}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">
+    <div class="brand-mark">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 19H4.8a2 2 0 0 1-1.7-3l2.1-3.6"/><path d="m9.7 5.3 1.2-2a2 2 0 0 1 3.4 0l2.1 3.6"/><path d="M15.5 19h3.7a2 2 0 0 0 1.7-3l-1.2-2"/><path d="m3.3 13.6 3.4 5.9"/><path d="m14.6 5.9 3.1-1.8"/><path d="m10.6 17 3.6-.1"/></svg>
+    </div>
+    <div>
+      <h1>JunkVend Admin</h1>
+      <small>Barangay Culiat &bull; MATA Compound</small>
+    </div>
+  </div>
+
+  <nav class="nav">
+    <a class="active" href="#overview">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+      Overview
+    </a>
+    <a href="#transactions">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7h12"/><path d="m16 3 4 4-4 4"/><path d="M16 17H4"/><path d="m8 21-4-4 4-4"/></svg>
+      Transactions
+    </a>
+    <a href="#collections">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18"/><path d="M5 7v13h14V7"/><path d="M9 7V4h6v3"/><path d="M10 11v5"/><path d="M14 11v5"/></svg>
+      Collection Logs
+    </a>
+    <a href="#alerts">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9a2 2 0 0 1 3.4 0l7.3 12.6a2 2 0 0 1-1.7 3H4.7a2 2 0 0 1-1.7-3z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+      Alerts <span class="badge" id="navAlertBadge">0</span>
+    </a>
+    <a href="#maintenance">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.4 2.4-2.8-2.8z"/></svg>
+      Maintenance
+    </a>
+    <a href="citizen_dashboard.html">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/></svg>
+      Citizen View
+    </a>
+  </nav>
+
+  <div class="side-card">
+    <div class="row"><span>Machine</span><strong>JV-KIOSK-01</strong></div>
+    <div class="row"><span>Bin capacity</span><strong>60 L</strong></div>
+    <div class="row"><span>Firmware</span><strong>ESP32 v1.0</strong></div>
+    <div class="row"><span>FSM state</span><strong id="sideState">IDLE</strong></div>
+    <div class="row"><span>Uptime</span><strong>14d 6h</strong></div>
+  </div>
+
+  <div class="side-user">
+    <div class="avatar">BC</div>
+    <div>Brgy. Culiat Admin<br><span>admin@junkvend.ph</span></div>
+  </div>
+</aside>
+
+<main class="main" id="overview">
+
+  <header class="topbar">
+    <div>
+      <h2>Barangay Admin Dashboard</h2>
+      <p>Smart Reverse Vending Machine &mdash; live telemetry, collections &amp; citizen incentives</p>
+    </div>
+    <div class="top-right">
+      <div class="pill" id="connPill"><span class="dot live" id="connDot"></span> <span id="connText">Connecting...</span></div>
+      <div class="pill"><span class="dot"></span> Kiosk Online</div>
+      <div class="pill clock" id="clock">--</div>
+    </div>
+  </header>
+
+  <div class="alert-banner" id="alertBanner" role="alert">
+    <div class="icon">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9a2 2 0 0 1 3.4 0l7.3 12.6a2 2 0 0 1-1.7 3H4.7a2 2 0 0 1-1.7-3z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+    </div>
+    <div>
+      <strong id="alertTitle">Bin fill level alert</strong>
+      <span id="alertText">Fill level reached the 85% threshold. Automated SMS dispatched to collection personnel via Semaphore.</span>
+    </div>
+    <div class="spacer"></div>
+    <button class="btn" id="bannerCollect">Mark as Collected</button>
+  </div>
+
+  <section class="kpis">
+    <div class="kpi">
+      <div class="spark tile-amber">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18"/><path d="M5 7v13h14V7"/><path d="M9 7V4h6v3"/></svg>
+      </div>
+      <div class="label">Bin Fill Level</div>
+      <div class="value" id="kpiFill">--%</div>
+      <div class="sub" id="kpiFillSub">of 60 L capacity</div>
+    </div>
+    <div class="kpi">
+      <div class="spark tile-teal">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16l-1.5 13h-13z"/><path d="M9 7V4h6v3"/></svg>
+      </div>
+      <div class="label">Bottles Today</div>
+      <div class="value" id="kpiBottles">--</div>
+      <div class="sub"><span class="up trend" id="kpiBottlesTrend">+0</span> today via kiosk feed</div>
+    </div>
+    <div class="kpi">
+      <div class="spark tile-green">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 10c0-3 2-5 7-5s7 2 7 5-2 5-7 5-7-2-7-5z"/></svg>
+      </div>
+      <div class="label">Plastic Diverted</div>
+      <div class="value" id="kpiWeight">-- kg</div>
+      <div class="sub"><span id="allTimeWeight">0 kg</span> all time</div>
+    </div>
+    <div class="kpi">
+      <div class="spark tile-violet">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M15 9.5c0-1.4-1.3-2.5-3-2.5s-3 1.1-3 2.5S10.3 12 12 12s3 1.1 3 2.5-1.3 2.5-3 2.5-3-1.1-3-2.5"/></svg>
+      </div>
+      <div class="label">Incentives Paid</div>
+      <div class="value" id="kpiIncentives">--</div>
+      <div class="sub">Today &middot; <span id="allTimeIncentives">&#8369;0.00</span> all time</div>
+    </div>
+    <div class="kpi">
+      <div class="spark tile-blue">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/></svg>
+      </div>
+      <div class="label">Active Citizens</div>
+      <div class="value" id="kpiCitizens">--</div>
+      <div class="sub">Registered in Brgy. Culiat</div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="card span-5">
+      <div class="card-head">
+        <h3>Bin Fill Monitor</h3>
+        <div class="toolbar">
+          <button class="btn" id="simulateBtn">Simulate Bottle</button>
+          <button class="btn primary" id="collectBtn">Mark as Collected</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="gauge-wrap">
+          <div class="gauge">
+            <svg width="172" height="172" viewBox="0 0 172 172">
+              <circle cx="86" cy="86" r="70" fill="none" stroke="#e8efec" stroke-width="15"/>
+              <circle id="gaugeArc" cx="86" cy="86" r="70" fill="none" stroke="#10b981" stroke-width="15"
+                stroke-linecap="round" stroke-dasharray="439.8" stroke-dashoffset="96.8"/>
+            </svg>
+            <div class="center">
+              <div class="pct" id="gaugePct">78%</div>
+              <div class="cap">bin capacity used</div>
+            </div>
+          </div>
+          <div class="gauge-meta">
+            <div class="meta-row"><span class="k">Ultrasonic distance</span><span class="v" id="gaugeDistance">104 cm</span></div>
+            <div class="meta-row"><span class="k">Storage volume</span><span class="v" id="gaugeVolume">47.0 / 60 L</span></div>
+            <div class="meta-row"><span class="k">Sensor</span><span class="v">JSN-SR04T</span></div>
+            <div class="meta-row"><span class="k">Alert threshold</span><span class="v">85% &middot; 100%</span></div>
+            <div class="meta-row"><span class="k">SMS gateway</span><span class="v" id="gaugeSms">Semaphore &middot; Ready</span></div>
+            <div class="threshold">
+              <span class="tag ok" id="fillTag">Normal</span>
+              <span class="tag neutral">Collector: R. Dela Peña</span>
+              <span class="tag neutral">0917 &bull;&bull;&bull; 4567</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card span-7">
+      <div class="card-head">
+        <h3>Weekly Collection Volume</h3>
+        <span class="hint">Bottles accepted per day &middot; last 7 days</span>
+      </div>
+      <div class="card-body">
+        <div class="bars" id="weeklyBars"></div>
+        <div class="bars" style="height:auto;padding-top:4px" id="weeklyLabels"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="card span-8" id="transactions">
+      <div class="card-head">
+        <h3>Live Transaction Feed</h3>
+        <div class="toolbar">
+          <span class="pill"><span class="dot live"></span> Streaming</span>
+          <button class="btn" id="newTxBtn">Simulate Transaction</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Reference</th>
+              <th>Citizen</th>
+              <th>Category</th>
+              <th class="num">Weight</th>
+              <th class="num">Payout</th>
+              <th>Status</th>
+              <th>Time</th>
+            </tr>
+          </thead>
+          <tbody id="txBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card span-4" id="alerts">
+      <div class="card-head">
+        <h3>Alerts &amp; Notifications</h3>
+        <span class="hint">Dual alert: dashboard + SMS</span>
+      </div>
+      <div class="card-body">
+        <div class="alerts-list" id="alertsList"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="card span-8" id="collections">
+      <div class="card-head">
+        <h3>Collection Logs</h3>
+        <span class="hint">Barangay Culiat waste collection team</span>
+      </div>
+      <div class="table-wrap" style="max-height:280px">
+        <table>
+          <thead>
+            <tr>
+              <th>Log ID</th>
+              <th>Date</th>
+              <th>Collector</th>
+              <th class="num">Volume</th>
+              <th class="num">Weight</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="collectionBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card span-4" id="maintenance">
+      <div class="card-head">
+        <h3>Preventive Maintenance</h3>
+        <span class="hint">Kiosk JV-KIOSK-01</span>
+      </div>
+      <div class="card-body">
+        <div class="list" id="maintenanceList"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="card span-6">
+      <div class="card-head">
+        <h3>Bottle Category Mix</h3>
+        <span class="hint">Today</span>
+      </div>
+      <div class="card-body">
+        <div class="donut-wrap">
+          <div class="donut" id="donut">
+            <div class="donut-center"><div class="d" id="donutTotal">0</div><div class="t">bottles</div></div>
+          </div>
+          <div class="legend" id="donutLegend"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card span-6">
+      <div class="card-head">
+        <h3>Top Citizens</h3>
+        <span class="hint">By incentives earned today</span>
+      </div>
+      <div class="card-body">
+        <div class="list" id="leaderboard"></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="foot">
+    <span>JunkVend &mdash; MATA Compound, Barangay Culiat, Quezon City</span>
+        <span>Data source: JunkVend machine API &middot; SQLite ledger with cloud sync</span>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const CATEGORIES = {
+  pet_small:  { label: "PET Small",  cls: "pb_250ml / pb_350ml", payout: 0.50, min: 10, max: 20, color: "#34d399" },
+  pet_medium: { label: "PET Medium", cls: "pb_500ml",            payout: 1.00, min: 16, max: 30, color: "#3b82f6" },
+  pet_large:  { label: "PET Large",  cls: "pb_1L / pb_1.5L",     payout: 1.50, min: 28, max: 50, color: "#7d3c98" }
+};
+const CITIZENS = [
+  { id: "QC-2024-001928", name: "Maria Santos" },
+  { id: "QC-2024-004471", name: "Juan dela Cruz" },
+  { id: "QC-2024-009823", name: "Ana Reyes" },
+  { id: "QC-2024-002055", name: "Pedro Ramos" },
+  { id: "QC-2024-006712", name: "Liza Mendoza" },
+  { id: "QC-2024-003340", name: "Carlo Bautista" }
+];
+
+const state = {
+  fillPct: 78,
+  bottlesToday: 142,
+  weightToday: 4.82,
+  incentivesToday: 186.00,
+  activeCitizens: 312,
+  counts: { pet_small: 60, pet_medium: 54, pet_large: 28 },
+  week: [
+    { d: "Mon", v: 34 }, { d: "Tue", v: 52 }, { d: "Wed", v: 41 },
+    { d: "Thu", v: 63 }, { d: "Fri", v: 58 }, { d: "Sat", v: 72 }, { d: "Sun", v: 60 }
+  ],
+  txSeq: 240,
+  transactions: [
+    { ref: "JV-2026-1207-001", citizen: "Maria Santos",    cat: "pet_medium", weight: 18.2, payout: 1.00, status: "accepted", time: "7:41 PM" },
+    { ref: "JV-2026-1207-002", citizen: "Juan dela Cruz",  cat: "pet_large",  weight: 32.5, payout: 1.50, status: "accepted", time: "7:38 PM" },
+    { ref: "JV-2026-1207-003", citizen: "Ana Reyes",       cat: "pet_small",  weight: 12.1, payout: 0.50, status: "accepted", time: "7:35 PM" },
+    { ref: "JV-2026-1207-004", citizen: "Maria Santos",    cat: "pet_large",  weight: 30.2, payout: 1.50, status: "accepted", time: "7:30 PM" },
+    { ref: "JV-2026-1207-005", citizen: "Pedro Ramos",     cat: "pet_medium", weight: 44.8, payout: 0.00, status: "rejected", time: "7:27 PM" },
+    { ref: "JV-2026-1207-006", citizen: "Liza Mendoza",    cat: "pet_small",  weight: 11.4, payout: 0.50, status: "accepted", time: "7:22 PM" },
+    { ref: "JV-2026-1207-007", citizen: "Carlo Bautista",  cat: "pet_medium", weight: 20.9, payout: 1.00, status: "accepted", time: "7:19 PM" },
+    { ref: "JV-2026-1207-008", citizen: "Ana Reyes",       cat: "pet_large",  weight: 33.8, payout: 1.50, status: "accepted", time: "7:14 PM" }
+  ],
+  collections: [
+    { id: "CL-2026-1205-01", date: "Dec 05, 2026", collector: "R. Dela Peña", volume: "60 L", weight: "58.4 kg", status: "completed" },
+    { id: "CL-2026-1201-02", date: "Dec 01, 2026", collector: "R. Dela Peña", volume: "60 L", weight: "57.1 kg", status: "completed" },
+    { id: "CL-2026-1127-03", date: "Nov 27, 2026", collector: "M. Aquino",    volume: "60 L", weight: "59.0 kg", status: "completed" }
+  ],
+  alerts: [
+    { kind: "warn", title: "85% bin threshold", text: "Will trigger Semaphore SMS to collector once reached.", time: "Pending" },
+    { kind: "info", title: "Thermal printer paper low", text: "58mm roll at ~18% &mdash; replace at next collection.", time: "12 min ago" },
+    { kind: "ok", title: "Offline cache synced", text: "3 queued SQLite transactions uploaded to Supabase.", time: "34 min ago" },
+    { kind: "ok", title: "AI model healthy", text: "best.onnx loaded &middot; 5 classes &middot; 85% threshold.", time: "1 h ago" }
+  ],
+  smsSent: false
+};
+
+const fmt = (n) => "₱" + n.toFixed(2);
+const esc = (s) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const initials = (name) => name.split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase();
+
+function toast(msg, kind) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.className = "toast show" + (kind ? " " + kind : "");
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.className = "toast"; }, 3200);
+}
+
+function updateClock() {
+  const d = new Date();
+  document.getElementById("clock").textContent =
+    d.toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "2-digit", year: "numeric" }) +
+    " \u00b7 " + formatTime(d);
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+function renderKpis() {
+  document.getElementById("kpiFill").textContent = Math.round(state.fillPct) + "%";
+  document.getElementById("kpiFillSub").textContent = "of 60 L capacity \u00b7 " + (60 * state.fillPct / 100).toFixed(0) + " L used";
+  document.getElementById("kpiBottles").textContent = state.bottlesToday;
+  document.getElementById("kpiWeight").textContent = state.weightToday.toFixed(2) + " kg";
+  document.getElementById("kpiIncentives").textContent = fmt(state.incentivesToday);
+  document.getElementById("kpiCitizens").textContent = state.activeCitizens.toLocaleString();
+}
+
+function gaugeColor(pct) {
+  if (pct >= 95) return "#dc2626";
+  if (pct >= 85) return "#f59e0b";
+  return "#10b981";
+}
+
+function renderGauge() {
+  const pct = Math.min(100, state.fillPct);
+  const circumference = 2 * Math.PI * 70;
+  const arc = document.getElementById("gaugeArc");
+  arc.style.stroke = gaugeColor(pct);
+  arc.style.strokeDashoffset = circumference * (1 - pct / 100);
+  arc.style.transition = "stroke-dashoffset .5s ease, stroke .3s ease";
+  document.getElementById("gaugePct").textContent = Math.round(pct) + "%";
+  document.getElementById("gaugeDistance").textContent = Math.max(8, Math.round(160 - pct * 1.4)) + " cm";
+  document.getElementById("gaugeVolume").textContent = (60 * pct / 100).toFixed(1) + " / 60 L";
+  document.getElementById("gaugeSms").textContent = state.smsSent ? "Semaphore \u00b7 SMS Sent" : "Semaphore \u00b7 Ready";
+
+  const tag = document.getElementById("fillTag");
+  if (pct >= 95) { tag.className = "tag crit"; tag.textContent = "Critical \u00b7 Full"; }
+  else if (pct >= 85) { tag.className = "tag warn"; tag.textContent = "Alert \u00b7 85%+"; }
+  else { tag.className = "tag ok"; tag.textContent = "Normal"; }
+
+  const banner = document.getElementById("alertBanner");
+  if (state.smsSent) {
+    banner.classList.add("show");
+    banner.classList.toggle("critical", pct >= 95);
+    document.getElementById("alertTitle").textContent = pct >= 95
+      ? "Bin full \u2014 immediate collection required"
+      : "Bin fill level reached 85% threshold";
+    document.getElementById("alertText").textContent =
+      "Automated SMS dispatched to R. Dela Pe\u00f1a (0917 \u2022\u2022\u2022 4567) via Semaphore. Dashboard badge is active until the bin is emptied.";
+  } else {
+    banner.classList.remove("show", "critical");
+  }
+  document.getElementById("navAlertBadge").textContent = state.smsSent ? "1" : "0";
+}
+
+function renderWeekly() {
+  const max = Math.max(...state.week.map(w => w.v)) || 1;
+  const bars = document.getElementById("weeklyBars");
+  const labels = document.getElementById("weeklyLabels");
+  bars.innerHTML = "";
+  labels.innerHTML = "";
+  state.week.forEach((w, i) => {
+    const isToday = i === state.week.length - 1;
+    const col = document.createElement("div");
+    col.className = "bar-col";
+    col.innerHTML =
+      '<div class="bar-val">' + w.v + "</div>" +
+      '<div class="bar-track"><div class="bar' + (isToday ? " today" : "") +
+      '" style="height:' + Math.round(w.v / max * 100) + '%" title="' + w.d + ": " + w.v + ' bottles"></div></div>';
+    bars.appendChild(col);
+    const lbl = document.createElement("div");
+    lbl.className = "bar-col";
+    lbl.innerHTML = '<div class="bar-lbl"' + (isToday ? ' style="color:#0e6251;font-weight:700"' : "") + ">" + w.d + "</div>";
+    labels.appendChild(lbl);
+  });
+}
+
+function renderTransactions() {
+  document.getElementById("txBody").innerHTML = state.transactions.map(t => {
+    const c = CATEGORIES[t.cat] || { label: (t.cat || "unknown").replace("_", " ") };
+    return "<tr>" +
+      '<td class="mono">' + esc(t.ref) + "</td>" +
+      '<td><div class="citizen"><div class="avatar">' + initials(t.citizen) + "</div>" + esc(t.citizen) + "</div></td>" +
+      "<td>" + c.label + "</td>" +
+      '<td class="num">' + t.weight.toFixed(1) + " g</td>" +
+      '<td class="num">' + fmt(t.payout) + "</td>" +
+      '<td><span class="status ' + t.status + '">' + (t.status === "accepted" ? "Accepted" : "Rejected") + "</span></td>" +
+      '<td class="mono">' + t.time + "</td>" +
+      "</tr>";
+  }).join("");
+}
+
+function renderAlerts() {
+  const icons = {
+    crit: '<path d="M10.3 3.9a2 2 0 0 1 3.4 0l7.3 12.6a2 2 0 0 1-1.7 3H4.7a2 2 0 0 1-1.7-3z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    warn: '<path d="M10.3 3.9a2 2 0 0 1 3.4 0l7.3 12.6a2 2 0 0 1-1.7 3H4.7a2 2 0 0 1-1.7-3z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    ok: '<path d="M20 6 9 17l-5-5"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><path d="M12 8h.01"/>'
+  };
+  document.getElementById("alertsList").innerHTML = state.alerts.map(a =>
+    '<div class="alert-item">' +
+      '<div class="bullet ' + a.kind + '"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + icons[a.kind] + "</svg></div>" +
+      '<div class="txt"><strong>' + a.title + "</strong><span>" + a.text + "</span><span>" + a.time + "</span></div>" +
+    "</div>"
+  ).join("");
+}
+
+function renderCollections() {
+  document.getElementById("collectionBody").innerHTML = state.collections.map(c =>
+    "<tr>" +
+      '<td class="mono">' + c.id + "</td>" +
+      "<td>" + c.date + "</td>" +
+      "<td>" + c.collector + "</td>" +
+      '<td class="num">' + c.volume + "</td>" +
+      '<td class="num">' + c.weight + "</td>" +
+      '<td><span class="status ' + c.status + '">' + (c.status === "completed" ? "Completed" : "Pending") + "</span></td>" +
+    "</tr>"
+  ).join("");
+}
+
+function renderDonut() {
+  const total = state.counts.pet_small + state.counts.pet_medium + state.counts.pet_large;
+  const smallPct = total ? state.counts.pet_small / total * 100 : 0;
+  const mediumPct = total ? state.counts.pet_medium / total * 100 : 0;
+  const largePct = total ? state.counts.pet_large / total * 100 : 0;
+  const smallEnd = smallPct;
+  const medEnd = smallPct + mediumPct;
+  document.getElementById("donut").style.background =
+    "conic-gradient(#34d399 0 " + smallEnd + "%, #3b82f6 " + smallEnd + "% " + medEnd + "%, #7d3c98 " + medEnd + "% 100%)";
+  document.getElementById("donutTotal").textContent = total;
+
+  const rows = [
+    { label: "PET Small", color: "#34d399", pct: smallPct, n: state.counts.pet_small },
+    { label: "PET Medium", color: "#3b82f6", pct: mediumPct, n: state.counts.pet_medium },
+    { label: "PET Large", color: "#7d3c98", pct: largePct, n: state.counts.pet_large }
+  ];
+  document.getElementById("donutLegend").innerHTML = rows.map(r =>
+    '<div class="li"><span class="sw" style="background:' + r.color + '"></span><span>' + r.label + "</span><b>" +
+    Math.round(r.pct) + "% \u00b7 " + r.n + "</b></div>"
+  ).join("");
+}
+
+function renderLeaderboard() {
+  const totals = {};
+  state.transactions.filter(t => t.status === "accepted").forEach(t => {
+    totals[t.citizen] = (totals[t.citizen] || 0) + t.payout;
+  });
+  const ranked = Object.entries(totals).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const medals = ["#f59e0b", "#94a3b8", "#b45309", "#10b981"];
+  document.getElementById("leaderboard").innerHTML = ranked.map((r, i) =>
+    '<div class="li">' +
+      '<div class="ic" style="background:' + medals[i] + '22;color:' + medals[i] + ';font-weight:800;font-size:12px">' + (i + 1) + "</div>" +
+      "<div><strong>" + esc(r[0]) + "</strong><span>" + fmt(r[1]) + " earned today</span></div>" +
+    "</div>"
+  ).join("");
+}
+
+function renderMaintenance() {
+  const items = [
+    { kind: "warn", title: "Thermal printer paper", text: "Replace 58mm roll at next visit", tag: "Due soon" },
+    { kind: "ok", title: "Ultrasonic sensor", text: "JSN-SR04T readings nominal", tag: "OK" },
+    { kind: "ok", title: "Servo calibration", text: "MG996R accept/reject angles verified", tag: "OK" },
+    { kind: "info", title: "Camera lens", text: "Clean RPi Camera Module 3 lens", tag: "Scheduled" }
+  ];
+  const icons = {
+    warn: '<path d="M10.3 3.9a2 2 0 0 1 3.4 0l7.3 12.6a2 2 0 0 1-1.7 3H4.7a2 2 0 0 1-1.7-3z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    ok: '<path d="M20 6 9 17l-5-5"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><path d="M12 8h.01"/>'
+  };
+  document.getElementById("maintenanceList").innerHTML = items.map(m =>
+    '<div class="li">' +
+      '<div class="ic ' + m.kind + '" style="background:' + ({ warn: "#fef4e2", ok: "#e7f6ef", info: "#e8f1fb" }[m.kind]) +
+      ';color:' + ({ warn: "#b45309", ok: "#047857", info: "#1d4ed8" }[m.kind]) + '">' +
+      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + icons[m.kind] + "</svg></div>" +
+      "<div><strong>" + m.title + '</strong><span>' + m.text + ' \u00b7 <b style="color:#52655f">' + m.tag + "</b></span></div>" +
+    "</div>"
+  ).join("");
+}
+
+const API_BASE = location.protocol === "file:" ? "http://localhost:8000" : "";
+const WS_BASE = API_BASE
+  ? API_BASE.replace(/^http/, "ws")
+  : (location.protocol === "https:" ? "wss://" : "ws://") + location.host;
+
+let socket = null;
+let refreshDebounce = null;
+
+async function api(path, options = {}) {
+  const opts = { headers: { "Content-Type": "application/json" }, ...options };
+  if (opts.body && typeof opts.body !== "string") opts.body = JSON.stringify(opts.body);
+  const res = await fetch(API_BASE + path, opts);
+  let body = null;
+  try { body = await res.json(); } catch (err) {}
+  if (!res.ok) throw new Error((body && body.detail) || ("HTTP " + res.status));
+  return body;
+}
+
+function timeAgo(iso) {
+  if (!iso) return "just now";
+  const then = new Date(iso);
+  if (isNaN(then.getTime())) return "just now";
+  const sec = Math.max(1, Math.floor((Date.now() - then.getTime()) / 1000));
+  if (sec < 60) return sec + "s ago";
+  const min = Math.floor(sec / 60);
+  if (min < 60) return min + " min ago";
+  const hrs = Math.floor(min / 60);
+  if (hrs < 24) return hrs + " h ago";
+  return then.toLocaleDateString("en-US", { month: "short", day: "2-digit" });
+}
+
+function shortDate(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "--";
+  return d.toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" });
+}
+
+function formatTime(value) {
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return "--:--";
+  return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
+}
+
+function setConnection(online) {
+  const dot = document.getElementById("connDot");
+  const text = document.getElementById("connText");
+  if (online) {
+    text.textContent = "Live Sync \u00b7 Live";
+    dot.className = "dot live";
+    dot.style.background = "";
+    dot.style.boxShadow = "";
+  } else {
+    text.textContent = "Backend offline";
+    dot.className = "dot";
+    dot.style.background = "#f59e0b";
+    dot.style.boxShadow = "0 0 0 3px rgba(245,158,11,.18)";
+  }
+}
+
+function hydrate(snap) {
+  const m = snap.machine;
+  const k = snap.kpis;
+  state.fillPct = m.bin_fill_pct;
+  state.bottlesToday = k.bottles_today;
+  state.weightToday = k.weight_today_kg;
+  state.incentivesToday = k.incentives_today;
+  state.activeCitizens = k.active_citizens;
+  state.counts = snap.counts;
+  state.week = snap.week.map(w => ({ d: w.label, v: w.count }));
+  state.transactions = snap.transactions.map(t => ({
+    ref: t.reference_no,
+    citizen: t.citizen_name,
+    cat: t.category,
+    weight: t.weight_g,
+    payout: t.payout,
+    status: t.status,
+    time: formatTime(t.created_at)
+  }));
+  state.collections = snap.collections.map(c => ({
+    id: c.log_id,
+    date: shortDate(c.created_at),
+    collector: c.collector,
+    volume: c.volume_l + " L",
+    weight: c.weight_kg.toFixed(1) + " kg",
+    status: c.status
+  }));
+  state.alerts = snap.alerts.map(a => ({
+    kind: a.kind,
+    title: a.title,
+    text: a.message || "",
+    time: timeAgo(a.created_at)
+  }));
+  if (!state.alerts.length) {
+    state.alerts = [{ kind: "ok", title: "No active alerts", text: "All systems normal.", time: "now" }];
+  }
+  state.smsSent = m.alert_active;
+
+  document.getElementById("allTimeWeight").textContent = k.all_time_weight_kg.toFixed(2) + " kg";
+  document.getElementById("allTimeIncentives").textContent = fmt(k.all_time_incentives);
+  document.getElementById("sideState").textContent = m.fsm_state;
+  document.getElementById("kpiBottlesTrend").textContent = "+" + k.bottles_today;
+
+  const demoOff = !m.allow_demo;
+  [document.getElementById("simulateBtn"), document.getElementById("newTxBtn")].forEach(el => {
+    el.disabled = demoOff;
+    el.title = demoOff ? "Demo actions are disabled on hardware" : "";
+  });
+
+  renderKpis();
+  renderGauge();
+  renderWeekly();
+  renderTransactions();
+  renderAlerts();
+  renderCollections();
+  renderDonut();
+  renderLeaderboard();
+}
+
+async function refresh() {
+  const snap = await api("/api/snapshot");
+  hydrate(snap);
+  setConnection(true);
+}
+
+async function addTransaction() {
+  try {
+    await api("/api/demo/transaction", { method: "POST", body: {} });
+    toast("Demo bottle processed through the machine.");
+    await refresh();
+  } catch (err) {
+    toast(err.message, "err");
+  }
+}
+
+async function markCollected() {
+  try {
+    await api("/api/collections", { method: "POST", body: {} });
+    toast("Collection logged. Bin reset.");
+    await refresh();
+  } catch (err) {
+    toast(err.message, "err");
+  }
+}
+
+function connect() {
+  try {
+    socket = new WebSocket(WS_BASE + "/ws");
+    socket.onopen = () => setConnection(true);
+    socket.onmessage = () => {
+      clearTimeout(refreshDebounce);
+      refreshDebounce = setTimeout(() => refresh().catch(() => setConnection(false)), 120);
+    };
+    socket.onclose = () => {
+      setConnection(false);
+      setTimeout(connect, 3000);
+    };
+    socket.onerror = () => socket.close();
+  } catch (err) {
+    setTimeout(connect, 3000);
+  }
+}
+
+document.getElementById("simulateBtn").addEventListener("click", addTransaction);
+document.getElementById("newTxBtn").addEventListener("click", addTransaction);
+document.getElementById("collectBtn").addEventListener("click", markCollected);
+document.getElementById("bannerCollect").addEventListener("click", markCollected);
+
+renderMaintenance();
+
+refresh()
+  .then(connect)
+  .catch(() => {
+    setConnection(false);
+    toast("Backend offline. Run: python rpi/main.py", "err");
+    connect();
+  });
+
+setInterval(() => {
+  if (!socket || socket.readyState !== WebSocket.OPEN) {
+    refresh().catch(() => setConnection(false));
+  }
+}, 10000);
+</script>
+</body>
+</html>

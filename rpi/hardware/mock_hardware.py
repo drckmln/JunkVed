@@ -140,7 +140,7 @@ class MockUltrasonicSensor:
     Bin is 60cm deep. 0cm = full, 60cm = empty.
     """
 
-    _simulated_fill_cm = 48.0  # Start at ~20% full
+    _simulated_fill_cm = 13.2  # Start at ~78% full (matches dashboard demo state)
 
     def read_distance_cm(self) -> float:
         """Returns simulated distance (cm). Lower = more full."""

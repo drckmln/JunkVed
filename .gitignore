@@ -29,3 +29,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Downloaded webcam detector weights
+/rpi/ai/models/yolov8n.pt

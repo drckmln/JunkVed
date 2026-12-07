@@ -20,6 +20,25 @@ from config import (
 )
 
 
+class PredictionStreak:
+    """Count consecutive high-confidence predictions of the same exact size."""
+
+    def __init__(self):
+        self.raw_class = None
+        self.count = 0
+
+    def update(self, result):
+        if result is None or result["confidence"] < CONFIDENCE_THRESHOLD:
+            self.raw_class = None
+            self.count = 0
+        elif result["raw_class"] != self.raw_class:
+            self.raw_class = result["raw_class"]
+            self.count = 1
+        else:
+            self.count += 1
+        return self.count
+
+
 class YOLOClassifier:
     """
     Runs the exported YOLOv8n-cls ONNX model for bottle classification.
@@ -78,7 +97,7 @@ class YOLOClassifier:
         rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
         return np.transpose(rgb, (2, 0, 1))[np.newaxis, ...]
 
-    def predict(self, frame) -> dict:
+    def predict(self, frame, *, verbose: bool = True) -> dict:
         """
         Runs inference on a single OpenCV frame.
         Args:
@@ -108,7 +127,8 @@ class YOLOClassifier:
             confidence = float(probs[top_class_id])
 
         mapped_class = CATEGORY_MAPPING.get(raw_class, raw_class)
-        print(f"[AI] 🤖 Predicted: {raw_class} → {mapped_class} | Confidence: {confidence*100:.1f}%")
+        if verbose:
+            print(f"[AI] 🤖 Predicted: {raw_class} → {mapped_class} | Confidence: {confidence*100:.1f}%")
         return {
             "class_name": mapped_class,
             "raw_class": raw_class,
@@ -131,18 +151,12 @@ class YOLOClassifier:
         import time
 
         n = n_frames or CONSECUTIVE_FRAMES_REQUIRED
-        results_buffer = []
+        streak = PredictionStreak()
 
         for _ in range(n + 2):  # Sample a few extra frames for stability
             frame = camera.capture_frame()
-            result = self.predict(frame)
-
-            if result["confidence"] >= CONFIDENCE_THRESHOLD:
-                results_buffer.append(result["class_name"])
-            else:
-                results_buffer = []  # Reset if any frame drops below threshold
-
-            if len(results_buffer) >= n:
+            result = self.predict(frame) if frame is not None else None
+            if streak.update(result) >= n:
                 return result
 
             time.sleep(0.05)  # ~20 FPS

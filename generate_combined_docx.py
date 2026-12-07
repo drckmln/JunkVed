@@ -561,5 +561,7 @@ def build_combined_hardware_pricing_only(filename):
     print(f"Saved: {filename}")
 
 if __name__ == '__main__':
-    build_combined_hardware_pricing_only('c:/Users/jcuba/Documents/antigravity/JunkVend/JunkVend_Chapter5_Hardware_and_Software_Requirements.docx')
-    build_combined_hardware_pricing_only('c:/Users/jcuba/Documents/antigravity/JunkVend/JunkVend_5.1_5.2_Hardware_and_Software_Manuales-Robles.docx')
+    import os
+    out_dir = os.path.dirname(os.path.abspath(__file__))
+    build_combined_hardware_pricing_only(os.path.join(out_dir, 'JunkVend_Chapter5_Hardware_and_Software_Requirements.docx'))
+    build_combined_hardware_pricing_only(os.path.join(out_dir, 'JunkVend_5.1_5.2_Hardware_and_Software_Manuales-Robles.docx'))

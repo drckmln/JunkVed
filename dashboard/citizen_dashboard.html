@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JunkVend - Citizen Dashboard</title>
+<style>
+:root{
+  --bg:#eef3f1; --card:#ffffff; --ink:#12211d; --muted:#5d716b;
+  --line:#dbe6e2; --brand:#0e6251; --brand2:#117864; --mint:#10b981;
+  --amber:#f59e0b; --red:#dc2626; --blue:#3b82f6; --violet:#7d3c98;
+  --radius:14px; --shadow:0 1px 2px rgba(16,40,34,.05),0 8px 24px rgba(16,40,34,.06);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;min-height:100vh}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+a{color:inherit;text-decoration:none}
+
+.topnav{
+  position:sticky;top:0;z-index:30;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line);padding:0 22px;
+}
+.nav-inner{max-width:1180px;margin:0 auto;height:62px;display:flex;align-items:center;gap:22px}
+.brand{display:flex;align-items:center;gap:10px;flex:none}
+.brand-mark{width:36px;height:36px;border-radius:10px;background:#0e6251;display:grid;place-items:center}
+.brand h1{font-size:15.5px;line-height:1.1;letter-spacing:.2px}
+.brand small{display:block;font-size:10.5px;color:var(--muted);font-weight:500;margin-top:2px}
+.tabs{display:flex;gap:4px;margin-left:8px;flex:1}
+.tabs a{padding:8px 12px;border-radius:9px;font-size:13px;font-weight:600;color:var(--muted)}
+.tabs a:hover{background:#f1f6f4;color:var(--ink)}
+.tabs a.active{background:#e5f5f1;color:var(--brand)}
+.nav-right{display:flex;align-items:center;gap:10px}
+.icon-btn{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:#fff;display:grid;place-items:center;color:var(--muted);position:relative;box-shadow:var(--shadow)}
+.icon-btn .ping{position:absolute;top:7px;right:8px;width:7px;height:7px;border-radius:50%;background:#ef4444;border:2px solid #fff}
+.avatar{width:36px;height:36px;border-radius:50%;background:#0e6251;color:#fff;font-weight:700;font-size:12px;display:grid;place-items:center}
+.citizen-select{appearance:none;border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 12px;font:inherit;font-size:12.5px;font-weight:600;color:var(--ink);cursor:pointer;max-width:200px;box-shadow:var(--shadow)}
+.nav-pill{display:inline-flex;align-items:center;gap:7px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:12px;font-weight:600;color:var(--muted);box-shadow:var(--shadow);white-space:nowrap}
+.nav-pill .dot{width:7px;height:7px;border-radius:50%;background:#f59e0b}
+.nav-pill .dot.live{background:#10b981;box-shadow:0 0 0 3px rgba(16,185,129,.16)}
+@media(max-width:820px){.citizen-select{max-width:130px}.nav-pill{display:none}}
+
+.wrap{max-width:1180px;margin:0 auto;padding:22px 22px 44px}
+.hero{
+  background:linear-gradient(135deg,#0b3f35 0%,#0e6251 45%,#117864 100%);
+  border-radius:18px;color:#fff;padding:26px 28px;position:relative;overflow:hidden;
+  box-shadow:0 18px 40px rgba(14,98,81,.22);
+}
+.hero::before{
+  content:"";position:absolute;right:-90px;top:-110px;width:320px;height:320px;border-radius:50%;
+  background:radial-gradient(circle,rgba(52,211,153,.28),rgba(52,211,153,0) 65%);
+}
+.hero::after{
+  content:"";position:absolute;left:35%;bottom:-160px;width:340px;height:260px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,255,.10),rgba(255,255,255,0) 70%);
+}
+.hero-inner{position:relative;display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}
+.hero .greet{font-size:13px;color:#a8cfc5;font-weight:600;letter-spacing:.3px}
+.hero h2{font-size:26px;letter-spacing:-.5px;margin-top:4px}
+.idrow{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+.idchip{display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:600}
+.idchip svg{opacity:.9}
+.verified{display:inline-flex;align-items:center;gap:5px;background:#34d399;color:#063e33;border-radius:999px;padding:4px 10px;font-size:11px;font-weight:800}
+.hero-meta{margin-top:14px;font-size:12px;color:#a8cfc5}
+.hero-meta b{color:#fff;font-weight:600}
+
+.balance-card{
+  background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.18);border-radius:15px;
+  padding:18px 22px;min-width:300px;flex:0 1 340px;backdrop-filter:blur(4px);
+}
+.balance-card .lbl{font-size:11.5px;color:#a8cfc5;font-weight:700;text-transform:uppercase;letter-spacing:.7px}
+.balance-card .amt{font-size:42px;font-weight:800;letter-spacing:-1.5px;margin-top:6px;font-variant-numeric:tabular-nums}
+.balance-card .amt span{font-size:24px;font-weight:700;opacity:.9}
+.balance-card .delta{font-size:12px;color:#c8e4dc;margin-top:2px}
+.balance-card .delta b{color:#34d399}
+.hero-actions{display:flex;gap:9px;margin-top:15px;flex-wrap:wrap}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:9px;padding:9px 14px;
+  font-size:12.5px;font-weight:700;border:1px solid var(--line);background:#fff;color:var(--ink);
+  transition:transform .06s ease,background .15s ease;box-shadow:var(--shadow);
+}
+.btn:hover{background:#f6faf8}
+.btn:active{transform:translateY(1px)}
+.btn.light{background:#fff;border-color:#fff;color:#0e6251}
+.btn.light:hover{background:#eaf6f2}
+.btn.outline{background:transparent;border-color:rgba(255,255,255,.4);color:#fff;box-shadow:none}
+.btn.outline:hover{background:rgba(255,255,255,.10)}
+.btn.primary{background:var(--brand2);border-color:var(--brand2);color:#fff}
+.btn:disabled{opacity:.55;cursor:not-allowed;box-shadow:none}
+
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 15px;box-shadow:var(--shadow);display:flex;gap:12px;align-items:center}
+.stat .ic{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;flex:none}
+.stat .v{font-size:20px;font-weight:800;letter-spacing:-.4px;line-height:1.1;font-variant-numeric:tabular-nums}
+.stat .k{font-size:11.5px;color:var(--muted);font-weight:600;margin-top:2px}
+.t-teal{background:#e5f5f1;color:#0e6251}
+.t-green{background:#e7f6ef;color:#047857}
+.t-blue{background:#e8f1fb;color:#1d4ed8}
+.t-amber{background:#fef4e2;color:#b45309}
+
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px;margin-top:14px}
+.span-8{grid-column:span 8}.span-7{grid-column:span 7}.span-5{grid-column:span 5}.span-4{grid-column:span 4}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);min-width:0;display:flex;flex-direction:column}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.card-head h3{font-size:13.5px}
+.card-head .hint{font-size:11.5px;color:var(--muted);font-weight:500}
+.card-body{padding:16px;flex:1}
+
+.chart{display:flex;align-items:flex-end;gap:12px;height:170px;padding-top:6px}
+.bar-col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px;height:100%}
+.bar-val{font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums;font-weight:600}
+.bar-track{width:100%;max-width:34px;height:100%;display:flex;align-items:flex-end}
+.bar{width:100%;border-radius:6px 6px 3px 3px;background:linear-gradient(180deg,#34d399,#0e9f6e);min-height:4px;transition:height .5s ease}
+.bar.today{background:linear-gradient(180deg,#0e6251,#117864);box-shadow:0 4px 12px rgba(14,98,81,.25)}
+.bar-lbl{font-size:11px;color:var(--muted);font-weight:600}
+.chart-labels{display:flex;gap:12px;padding-top:4px}
+.chart-labels .bar-col{height:auto}
+
+.table-wrap{overflow:auto;max-height:340px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+thead th{position:sticky;top:0;background:#f7faf9;color:var(--muted);text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;padding:9px 14px;border-bottom:1px solid var(--line);z-index:1}
+tbody td{padding:10px 14px;border-bottom:1px solid #edf3f1;white-space:nowrap}
+tbody tr:hover{background:#f9fcfb}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.mono{font-family:Consolas,"Cascadia Mono",monospace;font-size:11.5px;color:#39534c}
+.status{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700}
+.status::before{content:"";width:6px;height:6px;border-radius:50%}
+.status.accepted{color:#047857}.status.accepted::before{background:#10b981}
+.status.rejected{color:#b91c1c}.status.rejected::before{background:#ef4444}
+.cat{display:inline-flex;align-items:center;gap:6px}
+.cat .sw{width:8px;height:8px;border-radius:2px}
+
+.level-card{padding:16px}
+.level-top{display:flex;align-items:center;gap:12px}
+.level-badge{width:46px;height:46px;border-radius:13px;background:linear-gradient(135deg,#0e6251,#34d399);display:grid;place-items:center;color:#fff;flex:none}
+.level-top strong{display:block;font-size:14px}
+.level-top span{font-size:11.5px;color:var(--muted)}
+.pbar{height:9px;background:#e8efec;border-radius:999px;margin-top:14px;overflow:hidden}
+.pbar > i{display:block;height:100%;background:linear-gradient(90deg,#10b981,#0e6251);border-radius:999px;transition:width .5s ease}
+.level-meta{display:flex;justify-content:space-between;margin-top:7px;font-size:11.5px;color:var(--muted)}
+.level-foot{display:flex;justify-content:space-between;gap:10px;margin-top:14px;padding-top:12px;border-top:1px dashed var(--line);font-size:12px}
+.level-foot b{font-variant-numeric:tabular-nums}
+
+.kiosk{padding:16px}
+.kiosk-loc{display:flex;gap:10px;align-items:flex-start}
+.kiosk-loc .pin{width:32px;height:32px;border-radius:9px;background:#e5f5f1;color:#0e6251;display:grid;place-items:center;flex:none}
+.kiosk-loc strong{display:block;font-size:13px}
+.kiosk-loc span{font-size:11.5px;color:var(--muted);display:block;margin-top:1px}
+.fill-row{display:flex;justify-content:space-between;font-size:12px;margin-top:14px}
+.fill-bar{height:9px;background:#e8efec;border-radius:999px;margin-top:7px;overflow:hidden}
+.fill-bar > i{display:block;height:100%;border-radius:999px;background:#10b981;transition:width .5s ease,background .3s ease}
+.kiosk-note{margin-top:10px;font-size:11.5px;color:var(--muted);line-height:1.5}
+
+.rewards{padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.reward{border:1px solid var(--line);border-radius:12px;padding:13px;display:flex;flex-direction:column;gap:9px;background:linear-gradient(180deg,#fff,#fbfdfc)}
+.reward .rw-ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center}
+.reward strong{font-size:12.5px;line-height:1.3}
+.reward small{font-size:11px;color:var(--muted)}
+.reward .rw-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto}
+.reward .cost{font-size:13px;font-weight:800;font-variant-numeric:tabular-nums}
+.reward .btn{padding:7px 11px;font-size:11.5px;box-shadow:none}
+
+.activity{display:flex;flex-direction:column}
+.activity .li{display:flex;gap:10px;padding:11px 0;border-bottom:1px dashed var(--line);font-size:12.5px}
+.activity .li:last-child{border-bottom:0}
+.activity .li .ic{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;flex:none}
+.activity .li strong{display:block;font-size:12.5px}
+.activity .li span{display:block;color:var(--muted);font-size:11.5px;margin-top:1px}
+.activity .li .amt{margin-left:auto;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.plus{color:#047857}
+
+.toast{position:fixed;right:22px;bottom:22px;background:#0e6251;color:#fff;padding:11px 16px;border-radius:10px;font-size:12.5px;font-weight:500;box-shadow:0 12px 30px rgba(14,98,81,.35);opacity:0;transform:translateY(8px);pointer-events:none;transition:all .25s ease;z-index:60;max-width:340px}
+.toast.show{opacity:1;transform:translateY(0)}
+.toast.warn{background:#b45309}
+.toast.err{background:#b91c1c}
+
+dialog{border:0;border-radius:16px;padding:0;max-width:420px;width:calc(100% - 40px);box-shadow:0 30px 80px rgba(10,30,25,.35)}
+dialog::backdrop{background:rgba(10,30,25,.45);backdrop-filter:blur(2px)}
+.dlg-head{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid var(--line)}
+.dlg-head h3{font-size:15px}
+.dlg-body{padding:20px;text-align:center}
+.dlg-body p{font-size:12.5px;color:var(--muted);line-height:1.6}
+.qr-frame{width:230px;height:230px;margin:0 auto 14px;border:1px solid var(--line);border-radius:14px;padding:10px;background:#fff;display:grid;place-items:center}
+.qr-frame canvas{width:100%;height:100%;image-rendering:pixelated}
+.qr-id{font-family:Consolas,"Cascadia Mono",monospace;font-size:13px;font-weight:700;letter-spacing:.4px}
+.dlg-actions{display:flex;gap:10px;justify-content:center;margin-top:16px;flex-wrap:wrap}
+.x{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--muted);border:1px solid var(--line);background:#fff}
+
+.foot{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:22px;color:var(--muted);font-size:11.5px}
+@media (max-width:1000px){
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .span-8,.span-7,.span-5,.span-4{grid-column:span 12}
+  .tabs{display:none}
+}
+@media (max-width:620px){
+  .wrap{padding:14px 14px 36px}
+  .hero{padding:20px}
+  .hero h2{font-size:22px}
+  .balance-card{flex:1 1 100%}
+  .stats{grid-template-columns:1fr 1fr;gap:10px}
+  .reward .rw-foot{flex-wrap:wrap}
+  .nav-inner{gap:10px}
+}
+</style>
+</head>
+<body>
+
+<header class="topnav">
+  <div class="nav-inner">
+    <a class="brand" href="#overview">
+      <div class="brand-mark">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 19H4.8a2 2 0 0 1-1.7-3l2.1-3.6"/><path d="m9.7 5.3 1.2-2a2 2 0 0 1 3.4 0l2.1 3.6"/><path d="M15.5 19h3.7a2 2 0 0 0 1.7-3l-1.2-2"/><path d="m3.3 13.6 3.4 5.9"/><path d="m14.6 5.9 3.1-1.8"/><path d="m10.6 17 3.6-.1"/></svg>
+      </div>
+      <div>
+        <h1>JunkVend</h1>
+        <small>Citizen Portal</small>
+      </div>
+    </a>
+    <nav class="tabs">
+      <a class="active" href="#overview">Overview</a>
+      <a href="#history">History</a>
+      <a href="#rewards">Rewards</a>
+      <a href="#kiosk">Kiosk</a>
+    </nav>
+    <div class="nav-right">
+      <select class="citizen-select" id="citizenSelect" title="Switch QCitizen account"></select>
+      <div class="nav-pill"><span class="dot" id="connDot"></span><span id="connText">Connecting...</span></div>
+      <button class="icon-btn" id="bellBtn" title="Notifications">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+        <span class="ping"></span>
+      </button>
+      <div class="avatar" id="avatarBox" title="Maria Santos">MS</div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap" id="overview">
+
+  <section class="hero">
+    <div class="hero-inner">
+      <div>
+        <div class="greet" id="greeting">Good evening,</div>
+        <h2 id="citizenName">Maria Santos</h2>
+        <div class="idrow">
+          <span class="idchip">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h4"/><path d="M7 13h2"/><path d="M14 9h3"/><path d="M14 13h3"/></svg>
+            <span id="citizenId">QC-2024-001928</span>
+          </span>
+          <span class="verified">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+            QCitizen Verified
+          </span>
+        </div>
+        <div class="hero-meta">Member since <b id="memberSince">January 2026</b> &middot; Brgy. Culiat, Quezon City</div>
+      </div>
+      <div class="balance-card">
+        <div class="lbl">Available Incentives</div>
+        <div class="amt">&#8369;<span id="balanceInt">13</span>.<span id="balanceDec">50</span></div>
+        <div class="delta">Earned today <b id="earnedToday">+&#8369;1.00</b> &middot; All-time <b id="allTimeEarned">&#8369;47.50</b></div>
+        <div class="hero-actions">
+          <button class="btn light" id="redeemScroll">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M15 9.5c0-1.4-1.3-2.5-3-2.5s-3 1.1-3 2.5S10.3 12 12 12s3 1.1 3 2.5-1.3 2.5-3 2.5-3-1.1-3-2.5"/></svg>
+            Redeem Rewards
+          </button>
+          <button class="btn outline" id="qrBtn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M21 14v.01"/><path d="M14 21v.01"/><path d="M21 21v.01"/></svg>
+            Show QCitizen QR
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="stats">
+    <div class="stat">
+      <div class="ic t-teal">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16l-1.5 13h-13z"/><path d="M9 7V4h6v3"/></svg>
+      </div>
+      <div><div class="v" id="statBottles">38</div><div class="k">Bottles this month</div></div>
+    </div>
+    <div class="stat">
+      <div class="ic t-green">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 10c0-3 2-5 7-5s7 2 7 5-2 5-7 5-7-2-7-5z"/></svg>
+      </div>
+      <div><div class="v" id="statKg">0.68 kg</div><div class="k">Plastic diverted</div></div>
+    </div>
+    <div class="stat">
+      <div class="ic t-blue">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19a4.5 4.5 0 0 0 .5-8.9A7 7 0 0 0 4 9.5 5 5 0 0 0 5.5 19z"/><path d="M12 12v6"/><path d="m9 15 3-3 3 3"/></svg>
+      </div>
+      <div><div class="v" id="statCo2">1.02 kg</div><div class="k">CO&#8322; avoided</div></div>
+    </div>
+    <div class="stat">
+      <div class="ic t-amber">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M6 21V9l6-5 6 5v12"/><path d="M10 21v-6h4v6"/></svg>
+      </div>
+      <div><div class="v" id="statVisits">12</div><div class="k">Kiosk visits</div></div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="card span-8" id="history">
+      <div class="card-head">
+        <h3>Deposit Activity</h3>
+        <span class="hint">Last 7 days &middot; bottles accepted</span>
+      </div>
+      <div class="card-body">
+        <div class="chart" id="weekBars"></div>
+        <div class="chart-labels" id="weekLabels"></div>
+      </div>
+    </div>
+
+    <div class="card span-4">
+      <div class="card-head">
+        <h3>Your Eco Level</h3>
+        <span class="hint">Brgy. Culiat</span>
+      </div>
+      <div class="level-card">
+        <div class="level-top">
+          <div class="level-badge">
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 15 9l7 .5-5.5 4.6L18.5 21 12 17l-6.5 4 2-6.9L2 9.5 9 9z"/></svg>
+          </div>
+          <div>
+            <strong id="levelTitle">Level 3 &middot; Green Champion</strong>
+            <span id="levelNext">320 of 500 points to Level 4 &middot; Eco Hero</span>
+          </div>
+        </div>
+        <div class="pbar"><i id="levelBar" style="width:64%"></i></div>
+        <div class="level-meta"><span id="levelPoints">320 pts</span><span id="levelNextPts">500 pts</span></div>
+        <div class="level-foot">
+          <span>Monthly rank<br><b id="levelRank">#7 of 312</b></span>
+          <span style="text-align:right">Points earned<br><b id="monthPoints">+165 this month</b></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="card span-8">
+      <div class="card-head">
+        <h3>Recycling History</h3>
+        <span class="hint">Linked to your QCitizen ID</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Reference</th>
+              <th>Date</th>
+              <th>Category</th>
+              <th class="num">Weight</th>
+              <th class="num">Incentive</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card span-4">
+      <div class="card-head">
+        <h3>Recent Activity</h3>
+        <span class="hint">Live</span>
+      </div>
+      <div class="card-body">
+        <div class="activity" id="activityList"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="card span-8" id="rewards">
+      <div class="card-head">
+        <h3>Redeem Rewards</h3>
+        <span class="hint">Use your earned incentives</span>
+      </div>
+      <div class="rewards" id="rewardsGrid"></div>
+    </div>
+
+    <div class="card span-4" id="kiosk">
+      <div class="card-head">
+        <h3>Nearest Kiosk</h3>
+        <span class="hint">Open until 10:00 PM</span>
+      </div>
+      <div class="kiosk">
+        <div class="kiosk-loc">
+          <div class="pin">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></svg>
+          </div>
+          <div>
+            <strong>JunkVend &middot; JV-KIOSK-01</strong>
+            <span>MATA Compound, Brgy. Culiat, QC</span>
+          </div>
+        </div>
+        <div class="fill-row"><span>Bin fill level</span><b id="kioskFillTxt">78%</b></div>
+        <div class="fill-bar"><i id="kioskFillBar" style="width:78%"></i></div>
+        <div class="kiosk-note" id="kioskNote">Accepting PET bottles &middot; last emptied Dec 05, 2026.</div>
+        <div class="kiosk-note"><b>Accepted:</b> 250ml, 350ml, 500ml, 1L, 1.5L PET bottles. Remove caps and liquid before inserting.</div>
+      </div>
+    </div>
+  </section>
+
+  <div class="foot">
+    <span>JunkVend &mdash; MATA Compound, Barangay Culiat, Quezon City</span>
+    <span>Incentives are credited to your QCitizen account after AI verification &amp; weight validation.</span>
+  </div>
+</div>
+
+<dialog id="qrDialog">
+  <div class="dlg-head">
+    <h3>QCitizen ID</h3>
+    <button class="x" data-close>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+    </button>
+  </div>
+  <div class="dlg-body">
+    <div class="qr-frame"><canvas id="qrCanvas" width="210" height="210"></canvas></div>
+    <div class="qr-id" id="qrIdText">QC-2024-001928</div>
+    <p>Show this QR to the kiosk scanner to verify your account and retrieve your balance.</p>
+    <div class="dlg-actions">
+      <button class="btn primary" id="dlgDone">Done</button>
+    </div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const CATEGORIES = {
+  pet_small:  { label: "PET Small",  payout: 0.50, color: "#34d399" },
+  pet_medium: { label: "PET Medium", payout: 1.00, color: "#3b82f6" },
+  pet_large:  { label: "PET Large",  payout: 1.50, color: "#7d3c98" }
+};
+
+const REWARDS = [
+  { id: "load5",    title: "Mobile Load",        cost: 5.00,  sub: "&#8369;5 airtime, any network",        bg: "#e8f1fb", fg: "#1d4ed8", icon: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>' },
+  { id: "grocery10",title: "Grocery Voucher",    cost: 10.00, sub: "&#8369;10 sari-sari store voucher",     bg: "#e7f6ef", fg: "#047857", icon: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>' },
+  { id: "snack3",   title: "Snack Voucher",      cost: 3.00,  sub: "&#8369;3 partner canteen treat",        bg: "#fef4e2", fg: "#b45309", icon: '<path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4z"/><path d="M6 1v3"/><path d="M10 1v3"/><path d="M14 1v3"/>' },
+  { id: "school8",  title: "School Supplies",    cost: 8.00,  sub: "Notebook &amp; pens bundle",            bg: "#f3ecf9", fg: "#7d3c98", icon: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>' }
+];
+
+const state = {
+  qcitizenId: "QC-2024-001928",
+  balance: 13.50,
+  earnedToday: 1.00,
+  allTimeEarned: 47.50,
+  earnedMonth: 0,
+  points: 320,
+  levelIndex: 3,
+  levelName: "Green Champion",
+  nextName: "Eco Hero",
+  nextPoints: 500,
+  progress: 64,
+  rank: 7,
+  rankTotal: 312,
+  rewards: REWARDS,
+  kiosk: { fill_pct: 78, status: "Accepting bottles", location: "MATA Compound, Brgy. Culiat, QC" },
+  bottlesMonth: 38,
+  kgMonth: 0.68,
+  co2Month: 1.02,
+  visits: 12,
+  week: [
+    { d: "Mon", v: 2 }, { d: "Tue", v: 5 }, { d: "Wed", v: 4 },
+    { d: "Thu", v: 7 }, { d: "Fri", v: 3 }, { d: "Sat", v: 6 }, { d: "Sun", v: 4 }
+  ],
+  history: [
+    { ref: "JV-2026-1207-001", date: "Dec 07, 7:41 PM", cat: "pet_medium", weight: 18.2, payout: 1.00, status: "accepted" },
+    { ref: "JV-2026-1207-004", date: "Dec 07, 7:30 PM", cat: "pet_large",  weight: 30.2, payout: 1.50, status: "accepted" },
+    { ref: "JV-2026-1206-142", date: "Dec 06, 5:22 PM", cat: "pet_small",  weight: 12.4, payout: 0.50, status: "accepted" },
+    { ref: "JV-2026-1206-141", date: "Dec 06, 5:15 PM", cat: "pet_medium", weight: 21.0, payout: 1.00, status: "accepted" },
+    { ref: "JV-2026-1205-098", date: "Dec 05, 11:03 AM", cat: "pet_large",  weight: 34.1, payout: 1.50, status: "accepted" },
+    { ref: "JV-2026-1204-077", date: "Dec 04, 4:48 PM", cat: "pet_medium", weight: 44.8, payout: 0.00, status: "rejected" },
+    { ref: "JV-2026-1203-061", date: "Dec 03, 9:12 AM", cat: "pet_small",  weight: 11.6, payout: 0.50, status: "accepted" },
+    { ref: "JV-2026-1201-020", date: "Dec 01, 6:05 PM", cat: "pet_large",  weight: 31.9, payout: 1.50, status: "accepted" }
+  ],
+  activity: [
+    { kind: "deposit", title: "Bottle accepted", text: "PET Medium &middot; 18.2 g", amt: "+&#8369;1.00", time: "7:41 PM" },
+    { kind: "deposit", title: "Bottle accepted", text: "PET Large &middot; 30.2 g", amt: "+&#8369;1.50", time: "7:30 PM" },
+    { kind: "level",   title: "Level up progress", text: "320 / 500 pts to Eco Hero", amt: "", time: "Today" },
+    { kind: "reject",  title: "Bottle rejected", text: "PET Medium &middot; weight mismatch", amt: "&#8369;0.00", time: "Dec 04" },
+    { kind: "redeem",  title: "Redeemed mobile load", text: "&#8369;5.00 airtime", amt: "&#8722;&#8369;5.00", time: "Dec 02" }
+  ],
+  redeemed: new Set()
+};
+
+const fmt = (n) => "₱" + n.toFixed(2);
+const esc = (s) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const icons = {
+  deposit: '<path d="M4 7h16l-1.5 13h-13z"/><path d="M9 7V4h6v3"/>',
+  redeem: '<path d="M20 12v9H4v-9"/><path d="M2 7h20v5H2z"/><path d="M12 21V7"/><path d="M12 7a3 3 0 1 0-3-3c0 2 3 3 3 3z"/><path d="M12 7a3 3 0 1 1 3-3c0 2-3 3-3 3z"/>',
+  level: '<path d="M12 2 15 9l7 .5-5.5 4.6L18.5 21 12 17l-6.5 4 2-6.9L2 9.5 9 9z"/>',
+  reject: '<circle cx="12" cy="12" r="9"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>'
+};
+
+const API_BASE = location.protocol === "file:" ? "http://localhost:8000" : "";
+const WS_BASE = API_BASE
+  ? API_BASE.replace(/^http/, "ws")
+  : (location.protocol === "https:" ? "wss://" : "ws://") + location.host;
+
+let socket = null;
+let refreshDebounce = null;
+let currentId = null;
+
+async function api(path, options = {}) {
+  const opts = { headers: { "Content-Type": "application/json" }, ...options };
+  if (opts.body && typeof opts.body !== "string") opts.body = JSON.stringify(opts.body);
+  const res = await fetch(API_BASE + path, opts);
+  let body = null;
+  try { body = await res.json(); } catch (err) {}
+  if (!res.ok) throw new Error((body && body.detail) || ("HTTP " + res.status));
+  return body;
+}
+
+function setConnection(online) {
+  const dot = document.getElementById("connDot");
+  const text = document.getElementById("connText");
+  if (online) {
+    text.textContent = "Live Sync";
+    dot.className = "dot live";
+  } else {
+    text.textContent = "Backend offline";
+    dot.className = "dot";
+  }
+}
+
+function formatTime(value) {
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return "--:--";
+  return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
+}
+
+function fmtDate(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "--";
+  return d.toLocaleDateString("en-US", { month: "short", day: "2-digit" }) + ", " + formatTime(d);
+}
+
+function monthYear(iso) {
+  const m = /^(\d{4})-(\d{2})/.exec(iso || "");
+  if (!m) return "January 2026";
+  return new Date(Number(m[1]), Number(m[2]) - 1, 1)
+    .toLocaleDateString("en-US", { month: "long", year: "numeric" });
+}
+
+function initials(name) {
+  return (name || "?")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map(w => w[0].toUpperCase())
+    .join("");
+}
+
+function toast(msg, kind) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.className = "toast show" + (kind ? " " + kind : "");
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.className = "toast"; }, 3200);
+}
+
+function updateGreeting() {
+  const h = new Date().getHours();
+  const word = h < 12 ? "Good morning," : h < 18 ? "Good afternoon," : "Good evening,";
+  document.getElementById("greeting").textContent = word;
+}
+
+function renderBalance() {
+  const parts = state.balance.toFixed(2).split(".");
+  document.getElementById("balanceInt").textContent = parts[0];
+  document.getElementById("balanceDec").textContent = parts[1];
+  document.getElementById("earnedToday").textContent = "+" + fmt(state.earnedToday);
+  document.getElementById("allTimeEarned").textContent = fmt(state.allTimeEarned);
+  document.getElementById("statBottles").textContent = state.bottlesMonth;
+  document.getElementById("statKg").textContent = state.kgMonth.toFixed(2) + " kg";
+  document.getElementById("statCo2").textContent = state.co2Month.toFixed(2) + " kg";
+  document.getElementById("statVisits").textContent = state.visits;
+}
+
+function renderWeek() {
+  const max = Math.max(...state.week.map(w => w.v)) || 1;
+  const bars = document.getElementById("weekBars");
+  const labels = document.getElementById("weekLabels");
+  bars.innerHTML = "";
+  labels.innerHTML = "";
+  state.week.forEach((w, i) => {
+    const isToday = i === state.week.length - 1;
+    const col = document.createElement("div");
+    col.className = "bar-col";
+    col.innerHTML = '<div class="bar-val">' + w.v + '</div>' +
+      '<div class="bar-track"><div class="bar' + (isToday ? " today" : "") +
+      '" style="height:' + Math.round(w.v / max * 100) + '%" title="' + w.d + ": " + w.v + ' bottles"></div></div>';
+    bars.appendChild(col);
+    const lbl = document.createElement("div");
+    lbl.className = "bar-col";
+    lbl.innerHTML = '<div class="bar-lbl"' + (isToday ? ' style="color:#0e6251;font-weight:700"' : "") + ">" + w.d + "</div>";
+    labels.appendChild(lbl);
+  });
+}
+
+function renderHistory() {
+  document.getElementById("historyBody").innerHTML = state.history.map(h => {
+    const c = CATEGORIES[h.cat] || { label: (h.cat || "unknown").replace("_", " "), color: "#94a3b8" };
+    return "<tr>" +
+      '<td class="mono">' + esc(h.ref) + "</td>" +
+      "<td>" + h.date + "</td>" +
+      '<td><span class="cat"><span class="sw" style="background:' + c.color + '"></span>' + c.label + "</span></td>" +
+      '<td class="num">' + h.weight.toFixed(1) + " g</td>" +
+      '<td class="num">' + fmt(h.payout) + "</td>" +
+      '<td><span class="status ' + h.status + '">' + (h.status === "accepted" ? "Accepted" : "Rejected") + "</span></td>" +
+      "</tr>";
+  }).join("");
+}
+
+function renderActivity() {
+  document.getElementById("activityList").innerHTML = state.activity.slice(0, 6).map(a => {
+    const tone = a.kind === "deposit" ? { bg: "#e7f6ef", fg: "#047857" }
+      : a.kind === "redeem" ? { bg: "#f3ecf9", fg: "#7d3c98" }
+      : a.kind === "level" ? { bg: "#fef4e2", fg: "#b45309" }
+      : { bg: "#fee2e2", fg: "#b91c1c" };
+    const isPlus = a.amt.indexOf("+") === 0;
+    return '<div class="li">' +
+      '<div class="ic" style="background:' + tone.bg + ";color:" + tone.fg + '">' +
+      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + icons[a.kind] + "</svg></div>" +
+      "<div><strong>" + a.title + "</strong><span>" + a.text + " &middot; " + a.time + "</span></div>" +
+      (a.amt ? '<div class="amt ' + (isPlus ? "plus" : "") + '">' + a.amt + "</div>" : "") +
+      "</div>";
+  }).join("");
+}
+
+function renderRewards() {
+  document.getElementById("rewardsGrid").innerHTML = (state.rewards || REWARDS).map(r => {
+    const done = state.redeemed.has(r.id);
+    const afford = state.balance >= r.cost;
+    return '<div class="reward">' +
+      '<div class="rw-ic" style="background:' + r.bg + ";color:" + r.fg + '">' +
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + r.icon + "</svg></div>" +
+      "<strong>" + r.title + "</strong><small>" + r.sub + "</small>" +
+      '<div class="rw-foot"><span class="cost">' + fmt(r.cost) + "</span>" +
+      '<button class="btn ' + (done ? "" : "primary") + '" data-reward="' + r.id + '"' +
+      (done || !afford ? " disabled" : "") + ">" + (done ? "Redeemed" : afford ? "Redeem" : "Low balance") + "</button></div>" +
+      "</div>";
+  }).join("");
+  document.querySelectorAll("[data-reward]").forEach(btn => {
+    btn.addEventListener("click", () => redeem(btn.getAttribute("data-reward")));
+  });
+}
+
+async function redeem(id) {
+  const rewards = state.rewards || REWARDS;
+  const reward = rewards.find(r => r.id === id);
+  if (!reward || state.redeemed.has(id)) return;
+  if (state.balance < reward.cost) {
+    toast("Insufficient balance for this reward.", "warn");
+    return;
+  }
+  try {
+    await api("/api/redemptions", {
+      method: "POST",
+      body: { qcitizen_id: state.qcitizenId, reward_id: id }
+    });
+    toast("Redeemed " + reward.title + " for " + fmt(reward.cost) + ".");
+    await refreshCitizen();
+  } catch (err) {
+    toast(err.message, "err");
+  }
+}
+
+function renderKiosk() {
+  const k = state.kiosk || { fill_pct: 0, status: "Unknown", location: "" };
+  const fill = Math.round(k.fill_pct);
+  document.getElementById("kioskFillTxt").textContent = fill + "%";
+  const bar = document.getElementById("kioskFillBar");
+  bar.style.width = fill + "%";
+  bar.style.background = fill >= 85 ? "#ef4444" : fill >= 65 ? "#f59e0b" : "#10b981";
+  document.getElementById("kioskNote").textContent =
+    k.status + " \u00b7 bin at " + fill + "%. Nearest kiosk: " + k.location + ".";
+}
+
+function renderLevel() {
+  document.getElementById("levelTitle").textContent =
+    "Level " + state.levelIndex + " \u00b7 " + state.levelName;
+  const maxed = state.nextName === "Max level";
+  document.getElementById("levelNext").textContent = maxed
+    ? "Maximum level reached \u2014 Barangay Legend"
+    : state.points + " of " + state.nextPoints + " points to " + state.nextName;
+  document.getElementById("levelBar").style.width = state.progress + "%";
+  document.getElementById("levelPoints").textContent = state.points + " pts";
+  document.getElementById("levelNextPts").textContent = maxed ? "MAX" : state.nextPoints + " pts";
+  document.getElementById("levelRank").textContent =
+    "#" + state.rank + " of " + Math.max(state.rankTotal, state.rank);
+  document.getElementById("monthPoints").textContent =
+    "+" + Math.round(state.earnedMonth * 25) + " this month";
+}
+
+function hydrate(snap) {
+  const c = snap.citizen;
+  const st = snap.stats;
+  const lv = snap.level;
+  state.qcitizenId = c.qcitizen_id;
+  state.balance = c.balance;
+  state.earnedToday = st.earned_today;
+  state.earnedMonth = st.earned_month || 0;
+  state.allTimeEarned = st.earned_all_time;
+  state.bottlesMonth = st.bottles_month;
+  state.kgMonth = st.weight_month_kg;
+  state.co2Month = st.co2_month_kg;
+  state.visits = st.visits;
+  state.week = snap.week.map(w => ({ d: w.label, v: w.count }));
+  state.history = snap.history.map(t => ({
+    ref: t.reference_no,
+    date: fmtDate(t.created_at),
+    cat: t.category,
+    weight: t.weight_g,
+    payout: t.payout,
+    status: t.status
+  }));
+  state.activity = snap.activity.map(a => ({
+    kind: a.kind,
+    title: a.title,
+    text: a.text,
+    amt: a.amount > 0 ? "+" + fmt(a.amount)
+      : a.amount < 0 ? "\u2212" + fmt(Math.abs(a.amount)) : "",
+    time: a.created_at ? formatTime(a.created_at) : ""
+  }));
+  state.rewards = snap.rewards.map(r => {
+    const local = REWARDS.find(x => x.id === r.id) || {};
+    return { ...local, ...r };
+  });
+  state.redeemed = new Set(snap.rewards.filter(r => r.redeemed).map(r => r.id));
+  state.points = lv.points;
+  state.levelIndex = lv.index || 1;
+  state.levelName = lv.name;
+  state.nextName = lv.next_name;
+  state.nextPoints = lv.next_points;
+  state.progress = lv.progress_pct;
+  state.rank = lv.rank;
+  state.rankTotal = lv.rank_total;
+  state.kiosk = snap.kiosk;
+
+  document.getElementById("citizenName").textContent = c.name;
+  document.getElementById("citizenId").textContent = c.qcitizen_id;
+  document.getElementById("memberSince").textContent = monthYear(c.member_since);
+  document.getElementById("avatarBox").textContent = initials(c.name);
+  document.getElementById("avatarBox").title = c.name;
+  document.getElementById("qrIdText").textContent = c.qcitizen_id;
+  document.title = "JunkVend \u00b7 " + c.name;
+
+  renderBalance();
+  renderWeek();
+  renderHistory();
+  renderActivity();
+  renderRewards();
+  renderKiosk();
+  renderLevel();
+}
+
+async function refreshCitizen() {
+  const snap = await api("/api/citizen/" + encodeURIComponent(currentId));
+  hydrate(snap);
+  setConnection(true);
+}
+
+async function loadCitizens() {
+  const data = await api("/api/citizens");
+  const sel = document.getElementById("citizenSelect");
+  sel.innerHTML = data.citizens.map(c =>
+    '<option value="' + esc(c.qcitizen_id) + '">' + esc(c.name) + " \u00b7 " + esc(c.qcitizen_id) + "</option>"
+  ).join("");
+  if (currentId) sel.value = currentId;
+  sel.addEventListener("change", () => {
+    currentId = sel.value;
+    localStorage.setItem("junkvendCitizen", currentId);
+    const url = new URL(location.href);
+    url.searchParams.set("id", currentId);
+    history.replaceState(null, "", url);
+    refreshCitizen().catch(err => {
+      setConnection(false);
+      toast(err.message, "err");
+    });
+  });
+}
+
+function connect() {
+  try {
+    socket = new WebSocket(WS_BASE + "/ws");
+    socket.onopen = () => setConnection(true);
+    socket.onmessage = () => {
+      clearTimeout(refreshDebounce);
+      refreshDebounce = setTimeout(() => refreshCitizen().catch(() => {}), 140);
+    };
+    socket.onclose = () => {
+      setConnection(false);
+      setTimeout(connect, 3000);
+    };
+    socket.onerror = () => socket.close();
+  } catch (err) {
+    setTimeout(connect, 3000);
+  }
+}
+
+function drawQR() {
+  const canvas = document.getElementById("qrCanvas");
+  const ctx = canvas.getContext("2d");
+  const n = 25, cell = canvas.width / n;
+  const qid = state.qcitizenId || "QC-2024-001928";
+  let seed = 0;
+  for (let i = 0; i < 16; i++) seed = (seed * 31 + qid.charCodeAt(i % qid.length)) >>> 0;
+  const rand = () => {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#0e6251";
+  const inFinder = (r, c) =>
+    (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
+  const finder = (r, c) => {
+    const rr = r < 7 ? r : r - (n - 7);
+    const cc = c < 7 ? c : c - (n - 7);
+    const edge = rr === 0 || rr === 6 || cc === 0 || cc === 6;
+    const core = rr >= 2 && rr <= 4 && cc >= 2 && cc <= 4;
+    return edge || core;
+  };
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      let on;
+      if (inFinder(r, c)) on = finder(r, c);
+      else on = rand() > 0.55;
+      if (on) ctx.fillRect(c * cell, r * cell, cell, cell);
+    }
+  }
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(canvas.width / 2 - 17, canvas.height / 2 - 17, 34, 34);
+  ctx.fillStyle = "#0e6251";
+  ctx.beginPath();
+  ctx.arc(canvas.width / 2, canvas.height / 2, 10, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+document.getElementById("qrBtn").addEventListener("click", () => {
+  drawQR();
+  document.getElementById("qrDialog").showModal();
+});
+document.getElementById("dlgDone").addEventListener("click", () => {
+  document.getElementById("qrDialog").close();
+});
+document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => {
+  b.closest("dialog").close();
+}));
+document.getElementById("qrDialog").addEventListener("click", (e) => {
+  if (e.target === e.currentTarget) e.currentTarget.close();
+});
+document.getElementById("redeemScroll").addEventListener("click", () => {
+  document.getElementById("rewards").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+document.getElementById("bellBtn").addEventListener("click", () => {
+  toast("No new notifications. Earned today: " + fmt(state.earnedToday) + ".");
+});
+
+const params = new URLSearchParams(location.search);
+currentId = params.get("id") || localStorage.getItem("junkvendCitizen") || "QC-2024-001928";
+
+updateGreeting();
+loadCitizens().catch(() => {});
+refreshCitizen()
+  .then(connect)
+  .catch(() => {
+    setConnection(false);
+    toast("Backend offline. Run: python rpi/main.py", "err");
+    connect();
+  });
+
+setInterval(() => {
+  if (!socket || socket.readyState !== WebSocket.OPEN) {
+    refreshCitizen().catch(() => setConnection(false));
+  }
+}, 10000);
+</script>
+</body>
+</html>
