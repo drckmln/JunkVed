@@ -60,6 +60,7 @@ a{color:inherit;text-decoration:none}
 .idchip{display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:600}
 .idchip svg{opacity:.9}
 .verified{display:inline-flex;align-items:center;gap:5px;background:#34d399;color:#063e33;border-radius:999px;padding:4px 10px;font-size:11px;font-weight:800}
+.verified[hidden]{display:none}
 .hero-meta{margin-top:14px;font-size:12px;color:#a8cfc5}
 .hero-meta b{color:#fff;font-weight:600}
 
@@ -82,8 +83,6 @@ a{color:inherit;text-decoration:none}
 .btn:active{transform:translateY(1px)}
 .btn.light{background:#fff;border-color:#fff;color:#0e6251}
 .btn.light:hover{background:#eaf6f2}
-.btn.outline{background:transparent;border-color:rgba(255,255,255,.4);color:#fff;box-shadow:none}
-.btn.outline:hover{background:rgba(255,255,255,.10)}
 .btn.primary{background:var(--brand2);border-color:var(--brand2);color:#fff}
 .btn:disabled{opacity:.55;cursor:not-allowed;box-shadow:none}
 
@@ -173,18 +172,6 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .toast.warn{background:#b45309}
 .toast.err{background:#b91c1c}
 
-dialog{border:0;border-radius:16px;padding:0;max-width:420px;width:calc(100% - 40px);box-shadow:0 30px 80px rgba(10,30,25,.35)}
-dialog::backdrop{background:rgba(10,30,25,.45);backdrop-filter:blur(2px)}
-.dlg-head{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid var(--line)}
-.dlg-head h3{font-size:15px}
-.dlg-body{padding:20px;text-align:center}
-.dlg-body p{font-size:12.5px;color:var(--muted);line-height:1.6}
-.qr-frame{width:230px;height:230px;margin:0 auto 14px;border:1px solid var(--line);border-radius:14px;padding:10px;background:#fff;display:grid;place-items:center}
-.qr-frame canvas{width:100%;height:100%;image-rendering:pixelated}
-.qr-id{font-family:Consolas,"Cascadia Mono",monospace;font-size:13px;font-weight:700;letter-spacing:.4px}
-.dlg-actions{display:flex;gap:10px;justify-content:center;margin-top:16px;flex-wrap:wrap}
-.x{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--muted);border:1px solid var(--line);background:#fff}
-
 .foot{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:22px;color:var(--muted);font-size:11.5px}
 @media (max-width:1000px){
   .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -228,7 +215,7 @@ dialog::backdrop{background:rgba(10,30,25,.45);backdrop-filter:blur(2px)}
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
         <span class="ping"></span>
       </button>
-      <div class="avatar" id="avatarBox" title="Maria Santos">MS</div>
+      <div class="avatar" id="avatarBox">—</div>
     </div>
   </div>
 </header>
@@ -239,31 +226,27 @@ dialog::backdrop{background:rgba(10,30,25,.45);backdrop-filter:blur(2px)}
     <div class="hero-inner">
       <div>
         <div class="greet" id="greeting">Good evening,</div>
-        <h2 id="citizenName">Maria Santos</h2>
+        <h2 id="citizenName">Loading account…</h2>
         <div class="idrow">
           <span class="idchip">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h4"/><path d="M7 13h2"/><path d="M14 9h3"/><path d="M14 13h3"/></svg>
-            <span id="citizenId">QC-2024-001928</span>
+            <span id="citizenId">—</span>
           </span>
-          <span class="verified">
+          <span class="verified" id="verifiedBadge" hidden>
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-            QCitizen Verified
+            QCitizen Account
           </span>
         </div>
-        <div class="hero-meta">Member since <b id="memberSince">January 2026</b> &middot; Brgy. Culiat, Quezon City</div>
+        <div class="hero-meta">Member since <b id="memberSince">—</b> &middot; Brgy. Culiat, Quezon City</div>
       </div>
       <div class="balance-card">
         <div class="lbl">Available Incentives</div>
-        <div class="amt">&#8369;<span id="balanceInt">13</span>.<span id="balanceDec">50</span></div>
-        <div class="delta">Earned today <b id="earnedToday">+&#8369;1.00</b> &middot; All-time <b id="allTimeEarned">&#8369;47.50</b></div>
+        <div class="amt">&#8369;<span id="balanceInt">—</span><span id="balanceDec"></span></div>
+        <div class="delta">Earned today <b id="earnedToday">—</b> &middot; All-time <b id="allTimeEarned">—</b></div>
         <div class="hero-actions">
           <button class="btn light" id="redeemScroll">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M15 9.5c0-1.4-1.3-2.5-3-2.5s-3 1.1-3 2.5S10.3 12 12 12s3 1.1 3 2.5-1.3 2.5-3 2.5-3-1.1-3-2.5"/></svg>
             Redeem Rewards
-          </button>
-          <button class="btn outline" id="qrBtn">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M21 14v.01"/><path d="M14 21v.01"/><path d="M21 21v.01"/></svg>
-            Show QCitizen QR
           </button>
         </div>
       </div>
@@ -275,25 +258,25 @@ dialog::backdrop{background:rgba(10,30,25,.45);backdrop-filter:blur(2px)}
       <div class="ic t-teal">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16l-1.5 13h-13z"/><path d="M9 7V4h6v3"/></svg>
       </div>
-      <div><div class="v" id="statBottles">38</div><div class="k">Bottles this month</div></div>
+      <div><div class="v" id="statBottles">—</div><div class="k">Bottles this month</div></div>
     </div>
     <div class="stat">
       <div class="ic t-green">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 10c0-3 2-5 7-5s7 2 7 5-2 5-7 5-7-2-7-5z"/></svg>
       </div>
-      <div><div class="v" id="statKg">0.68 kg</div><div class="k">Plastic diverted</div></div>
+      <div><div class="v" id="statKg">—</div><div class="k">Plastic diverted</div></div>
     </div>
     <div class="stat">
       <div class="ic t-blue">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19a4.5 4.5 0 0 0 .5-8.9A7 7 0 0 0 4 9.5 5 5 0 0 0 5.5 19z"/><path d="M12 12v6"/><path d="m9 15 3-3 3 3"/></svg>
       </div>
-      <div><div class="v" id="statCo2">1.02 kg</div><div class="k">CO&#8322; avoided</div></div>
+      <div><div class="v" id="statCo2">—</div><div class="k">CO&#8322; avoided</div></div>
     </div>
     <div class="stat">
       <div class="ic t-amber">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M6 21V9l6-5 6 5v12"/><path d="M10 21v-6h4v6"/></svg>
       </div>
-      <div><div class="v" id="statVisits">12</div><div class="k">Kiosk visits</div></div>
+      <div><div class="v" id="statVisits">—</div><div class="k">Kiosk visits</div></div>
     </div>
   </section>
 
@@ -320,15 +303,15 @@ dialog::backdrop{background:rgba(10,30,25,.45);backdrop-filter:blur(2px)}
             <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 15 9l7 .5-5.5 4.6L18.5 21 12 17l-6.5 4 2-6.9L2 9.5 9 9z"/></svg>
           </div>
           <div>
-            <strong id="levelTitle">Level 3 &middot; Green Champion</strong>
-            <span id="levelNext">320 of 500 points to Level 4 &middot; Eco Hero</span>
+            <strong id="levelTitle">—</strong>
+            <span id="levelNext"></span>
           </div>
         </div>
-        <div class="pbar"><i id="levelBar" style="width:64%"></i></div>
-        <div class="level-meta"><span id="levelPoints">320 pts</span><span id="levelNextPts">500 pts</span></div>
+        <div class="pbar"><i id="levelBar" style="width:0%"></i></div>
+        <div class="level-meta"><span id="levelPoints">—</span><span id="levelNextPts">—</span></div>
         <div class="level-foot">
-          <span>Monthly rank<br><b id="levelRank">#7 of 312</b></span>
-          <span style="text-align:right">Points earned<br><b id="monthPoints">+165 this month</b></span>
+          <span>Monthly rank<br><b id="levelRank">—</b></span>
+          <span style="text-align:right">Points earned<br><b id="monthPoints">—</b></span>
         </div>
       </div>
     </div>
@@ -380,7 +363,7 @@ dialog::backdrop{background:rgba(10,30,25,.45);backdrop-filter:blur(2px)}
     <div class="card span-4" id="kiosk">
       <div class="card-head">
         <h3>Nearest Kiosk</h3>
-        <span class="hint">Open until 10:00 PM</span>
+        <span class="hint">Live status</span>
       </div>
       <div class="kiosk">
         <div class="kiosk-loc">
@@ -392,9 +375,9 @@ dialog::backdrop{background:rgba(10,30,25,.45);backdrop-filter:blur(2px)}
             <span>MATA Compound, Brgy. Culiat, QC</span>
           </div>
         </div>
-        <div class="fill-row"><span>Bin fill level</span><b id="kioskFillTxt">78%</b></div>
-        <div class="fill-bar"><i id="kioskFillBar" style="width:78%"></i></div>
-        <div class="kiosk-note" id="kioskNote">Accepting PET bottles &middot; last emptied Dec 05, 2026.</div>
+        <div class="fill-row"><span>Bin fill level</span><b id="kioskFillTxt">—</b></div>
+        <div class="fill-bar"><i id="kioskFillBar" style="width:0%"></i></div>
+        <div class="kiosk-note" id="kioskNote">Awaiting kiosk status. Bring your official QCitizen QR to the kiosk.</div>
         <div class="kiosk-note"><b>Accepted:</b> 250ml, 350ml, 500ml, 1L, 1.5L PET bottles. Remove caps and liquid before inserting.</div>
       </div>
     </div>
@@ -406,23 +389,6 @@ dialog::backdrop{background:rgba(10,30,25,.45);backdrop-filter:blur(2px)}
   </div>
 </div>
 
-<dialog id="qrDialog">
-  <div class="dlg-head">
-    <h3>QCitizen ID</h3>
-    <button class="x" data-close>
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-    </button>
-  </div>
-  <div class="dlg-body">
-    <div class="qr-frame"><canvas id="qrCanvas" width="210" height="210"></canvas></div>
-    <div class="qr-id" id="qrIdText">QC-2024-001928</div>
-    <p>Show this QR to the kiosk scanner to verify your account and retrieve your balance.</p>
-    <div class="dlg-actions">
-      <button class="btn primary" id="dlgDone">Done</button>
-    </div>
-  </div>
-</dialog>
-
 <div class="toast" id="toast"></div>
 
 <script>
@@ -432,56 +398,14 @@ const CATEGORIES = {
   pet_large:  { label: "PET Large",  payout: 1.50, color: "#7d3c98" }
 };
 
-const REWARDS = [
-  { id: "load5",    title: "Mobile Load",        cost: 5.00,  sub: "&#8369;5 airtime, any network",        bg: "#e8f1fb", fg: "#1d4ed8", icon: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>' },
-  { id: "grocery10",title: "Grocery Voucher",    cost: 10.00, sub: "&#8369;10 sari-sari store voucher",     bg: "#e7f6ef", fg: "#047857", icon: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>' },
-  { id: "snack3",   title: "Snack Voucher",      cost: 3.00,  sub: "&#8369;3 partner canteen treat",        bg: "#fef4e2", fg: "#b45309", icon: '<path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4z"/><path d="M6 1v3"/><path d="M10 1v3"/><path d="M14 1v3"/>' },
-  { id: "school8",  title: "School Supplies",    cost: 8.00,  sub: "Notebook &amp; pens bundle",            bg: "#f3ecf9", fg: "#7d3c98", icon: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>' }
-];
-
-const state = {
-  qcitizenId: "QC-2024-001928",
-  balance: 13.50,
-  earnedToday: 1.00,
-  allTimeEarned: 47.50,
-  earnedMonth: 0,
-  points: 320,
-  levelIndex: 3,
-  levelName: "Green Champion",
-  nextName: "Eco Hero",
-  nextPoints: 500,
-  progress: 64,
-  rank: 7,
-  rankTotal: 312,
-  rewards: REWARDS,
-  kiosk: { fill_pct: 78, status: "Accepting bottles", location: "MATA Compound, Brgy. Culiat, QC" },
-  bottlesMonth: 38,
-  kgMonth: 0.68,
-  co2Month: 1.02,
-  visits: 12,
-  week: [
-    { d: "Mon", v: 2 }, { d: "Tue", v: 5 }, { d: "Wed", v: 4 },
-    { d: "Thu", v: 7 }, { d: "Fri", v: 3 }, { d: "Sat", v: 6 }, { d: "Sun", v: 4 }
-  ],
-  history: [
-    { ref: "JV-2026-1207-001", date: "Dec 07, 7:41 PM", cat: "pet_medium", weight: 18.2, payout: 1.00, status: "accepted" },
-    { ref: "JV-2026-1207-004", date: "Dec 07, 7:30 PM", cat: "pet_large",  weight: 30.2, payout: 1.50, status: "accepted" },
-    { ref: "JV-2026-1206-142", date: "Dec 06, 5:22 PM", cat: "pet_small",  weight: 12.4, payout: 0.50, status: "accepted" },
-    { ref: "JV-2026-1206-141", date: "Dec 06, 5:15 PM", cat: "pet_medium", weight: 21.0, payout: 1.00, status: "accepted" },
-    { ref: "JV-2026-1205-098", date: "Dec 05, 11:03 AM", cat: "pet_large",  weight: 34.1, payout: 1.50, status: "accepted" },
-    { ref: "JV-2026-1204-077", date: "Dec 04, 4:48 PM", cat: "pet_medium", weight: 44.8, payout: 0.00, status: "rejected" },
-    { ref: "JV-2026-1203-061", date: "Dec 03, 9:12 AM", cat: "pet_small",  weight: 11.6, payout: 0.50, status: "accepted" },
-    { ref: "JV-2026-1201-020", date: "Dec 01, 6:05 PM", cat: "pet_large",  weight: 31.9, payout: 1.50, status: "accepted" }
-  ],
-  activity: [
-    { kind: "deposit", title: "Bottle accepted", text: "PET Medium &middot; 18.2 g", amt: "+&#8369;1.00", time: "7:41 PM" },
-    { kind: "deposit", title: "Bottle accepted", text: "PET Large &middot; 30.2 g", amt: "+&#8369;1.50", time: "7:30 PM" },
-    { kind: "level",   title: "Level up progress", text: "320 / 500 pts to Eco Hero", amt: "", time: "Today" },
-    { kind: "reject",  title: "Bottle rejected", text: "PET Medium &middot; weight mismatch", amt: "&#8369;0.00", time: "Dec 04" },
-    { kind: "redeem",  title: "Redeemed mobile load", text: "&#8369;5.00 airtime", amt: "&#8722;&#8369;5.00", time: "Dec 02" }
-  ],
-  redeemed: new Set()
+const REWARD_ICONS = {
+  load5: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+  grocery10: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+  snack3: '<path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4z"/><path d="M6 1v3"/><path d="M10 1v3"/><path d="M14 1v3"/>',
+  school8: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>'
 };
+
+const state = { rewards: [] };
 
 const fmt = (n) => "₱" + n.toFixed(2);
 const esc = (s) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -568,7 +492,7 @@ function updateGreeting() {
 function renderBalance() {
   const parts = state.balance.toFixed(2).split(".");
   document.getElementById("balanceInt").textContent = parts[0];
-  document.getElementById("balanceDec").textContent = parts[1];
+  document.getElementById("balanceDec").textContent = "." + parts[1];
   document.getElementById("earnedToday").textContent = "+" + fmt(state.earnedToday);
   document.getElementById("allTimeEarned").textContent = fmt(state.allTimeEarned);
   document.getElementById("statBottles").textContent = state.bottlesMonth;
@@ -634,13 +558,13 @@ function renderRewards() {
       "Bring your QCitizen ID to the designated redemption counter. Authorized staff will verify your account and balance.";
     return;
   }
-  document.getElementById("rewardsGrid").innerHTML = (state.rewards || REWARDS).map(r => {
-    const done = state.redeemed.has(r.id);
+  document.getElementById("rewardsGrid").innerHTML = state.rewards.map(r => {
+    const done = r.redeemed;
     const afford = state.balance >= r.cost;
     return '<div class="reward">' +
       '<div class="rw-ic" style="background:' + r.bg + ";color:" + r.fg + '">' +
-      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + r.icon + "</svg></div>" +
-      "<strong>" + r.title + "</strong><small>" + r.sub + "</small>" +
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (REWARD_ICONS[r.id] || icons.redeem) + "</svg></div>" +
+      "<strong>" + esc(r.title) + "</strong><small>" + esc(r.sub) + "</small>" +
       '<div class="rw-foot"><span class="cost">' + fmt(r.cost) + "</span>" +
       '<button class="btn ' + (done ? "" : "primary") + '" data-reward="' + r.id + '"' +
       (done || !afford ? " disabled" : "") + ">" + (done ? "Redeemed" : afford ? "Redeem" : "Low balance") + "</button></div>" +
@@ -652,9 +576,8 @@ function renderRewards() {
 }
 
 async function redeem(id) {
-  const rewards = state.rewards || REWARDS;
-  const reward = rewards.find(r => r.id === id);
-  if (!reward || state.redeemed.has(id)) return;
+  const reward = state.rewards.find(r => r.id === id);
+  if (!reward || reward.redeemed) return;
   if (state.balance < reward.cost) {
     toast("Insufficient balance for this reward.", "warn");
     return;
@@ -728,13 +651,8 @@ function hydrate(snap) {
       : a.amount < 0 ? "\u2212" + fmt(Math.abs(a.amount)) : "",
     time: a.created_at ? formatTime(a.created_at) : ""
   }));
-  state.rewards = snap.rewards.map(r => {
-    const local = REWARDS.find(x => x.id === r.id) || {};
-    return { ...local, ...r };
-  });
-  state.redeemed = new Set(snap.rewards.filter(r => r.redeemed).map(r => r.id));
+  state.rewards = snap.rewards;
   state.allowDemoRewards = snap.allow_demo_rewards;
-  document.getElementById("qrBtn").hidden = !state.allowDemoRewards;
   state.points = lv.points;
   state.levelIndex = lv.index || 1;
   state.levelName = lv.name;
@@ -747,10 +665,10 @@ function hydrate(snap) {
 
   document.getElementById("citizenName").textContent = c.name;
   document.getElementById("citizenId").textContent = c.qcitizen_id;
+  document.getElementById("verifiedBadge").hidden = false;
   document.getElementById("memberSince").textContent = monthYear(c.member_since);
   document.getElementById("avatarBox").textContent = initials(c.name);
   document.getElementById("avatarBox").title = c.name;
-  document.getElementById("qrIdText").textContent = c.qcitizen_id;
   document.title = "JunkVend \u00b7 " + c.name;
 
   renderBalance();
@@ -763,29 +681,29 @@ function hydrate(snap) {
 }
 
 async function refreshCitizen() {
-  const snap = await api("/api/citizen/" + encodeURIComponent(currentId));
-  hydrate(snap);
+  if (!currentId) await loadCitizens();
+  if (currentId) {
+    const id = currentId;
+    const snap = await api("/api/citizen/" + encodeURIComponent(id));
+    if (id === currentId) hydrate(snap);
+  }
   setConnection(true);
 }
 
 async function loadCitizens() {
-  const data = await api("/api/citizens");
+  const { citizens } = await api("/api/citizens");
   const sel = document.getElementById("citizenSelect");
-  sel.innerHTML = data.citizens.map(c =>
+  sel.innerHTML = citizens.map(c =>
     '<option value="' + esc(c.qcitizen_id) + '">' + esc(c.name) + " \u00b7 " + esc(c.qcitizen_id) + "</option>"
   ).join("");
-  if (currentId) sel.value = currentId;
-  sel.addEventListener("change", () => {
-    currentId = sel.value;
-    localStorage.setItem("junkvendCitizen", currentId);
-    const url = new URL(location.href);
-    url.searchParams.set("id", currentId);
-    history.replaceState(null, "", url);
-    refreshCitizen().catch(err => {
-      setConnection(false);
-      toast(err.message, "err");
-    });
-  });
+  sel.disabled = !citizens.length;
+  currentId = citizens.find(c => c.qcitizen_id === preferredId)?.qcitizen_id ?? citizens[0]?.qcitizen_id ?? null;
+  if (currentId) {
+    sel.value = currentId;
+  } else {
+    sel.add(new Option("No registered accounts"));
+    document.getElementById("citizenName").textContent = "No registered accounts";
+  }
 }
 
 function connect() {
@@ -806,72 +724,30 @@ function connect() {
   }
 }
 
-function drawQR() {
-  const canvas = document.getElementById("qrCanvas");
-  const ctx = canvas.getContext("2d");
-  const n = 25, cell = canvas.width / n;
-  const qid = state.qcitizenId || "QC-2024-001928";
-  let seed = 0;
-  for (let i = 0; i < 16; i++) seed = (seed * 31 + qid.charCodeAt(i % qid.length)) >>> 0;
-  const rand = () => {
-    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
-    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
-    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-    return ((t ^ t >>> 14) >>> 0) / 4294967296;
-  };
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = "#0e6251";
-  const inFinder = (r, c) =>
-    (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
-  const finder = (r, c) => {
-    const rr = r < 7 ? r : r - (n - 7);
-    const cc = c < 7 ? c : c - (n - 7);
-    const edge = rr === 0 || rr === 6 || cc === 0 || cc === 6;
-    const core = rr >= 2 && rr <= 4 && cc >= 2 && cc <= 4;
-    return edge || core;
-  };
-  for (let r = 0; r < n; r++) {
-    for (let c = 0; c < n; c++) {
-      let on;
-      if (inFinder(r, c)) on = finder(r, c);
-      else on = rand() > 0.55;
-      if (on) ctx.fillRect(c * cell, r * cell, cell, cell);
-    }
-  }
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(canvas.width / 2 - 17, canvas.height / 2 - 17, 34, 34);
-  ctx.fillStyle = "#0e6251";
-  ctx.beginPath();
-  ctx.arc(canvas.width / 2, canvas.height / 2, 10, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-document.getElementById("qrBtn").addEventListener("click", () => {
-  drawQR();
-  document.getElementById("qrDialog").showModal();
-});
-document.getElementById("dlgDone").addEventListener("click", () => {
-  document.getElementById("qrDialog").close();
-});
-document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => {
-  b.closest("dialog").close();
-}));
-document.getElementById("qrDialog").addEventListener("click", (e) => {
-  if (e.target === e.currentTarget) e.currentTarget.close();
+document.getElementById("citizenSelect").addEventListener("change", event => {
+  currentId = event.target.value;
+  localStorage.setItem("junkvendCitizen", currentId);
+  const url = new URL(location.href);
+  url.searchParams.set("id", currentId);
+  history.replaceState(null, "", url);
+  refreshCitizen().catch(err => {
+    setConnection(false);
+    toast(err.message, "err");
+  });
 });
 document.getElementById("redeemScroll").addEventListener("click", () => {
   document.getElementById("rewards").scrollIntoView({ behavior: "smooth", block: "start" });
 });
 document.getElementById("bellBtn").addEventListener("click", () => {
-  toast("No new notifications. Earned today: " + fmt(state.earnedToday) + ".");
+  toast(Number.isFinite(state.earnedToday)
+    ? "Earned today: " + fmt(state.earnedToday) + "."
+    : "No account loaded yet.");
 });
 
 const params = new URLSearchParams(location.search);
-currentId = params.get("id") || localStorage.getItem("junkvendCitizen") || "QC-2024-001928";
+const preferredId = params.get("id") || localStorage.getItem("junkvendCitizen") || "QC-2024-001928";
 
 updateGreeting();
-loadCitizens().catch(() => {});
 refreshCitizen()
   .then(connect)
   .catch(() => {

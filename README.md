@@ -28,12 +28,13 @@ JunkVend/
 |   |   +-- models/
 |   |       +-- best.onnx             # Trained 5-class bottle classifier (224x224)
 |   +-- cloud/
-|       +-- supabase_client.py        # Supabase DB client (with mock fallback)
-|       +-- offline_store.py          # SQLite local cache for offline mode
+|       +-- supabase_client.py        # Syncs pending records from the SQLite ledger
+|       +-- supabase_schema.sql       # Tables and permissions for cloud sync
 |
 +-- dashboard/
 |   +-- barangay_dashboard.html       # Barangay Admin dashboard
 |   +-- citizen_dashboard.html        # Citizen dashboard (QCitizen account)
+|   +-- kiosk.html                    # Kiosk display
 |
 +-- esp32/
 |   +-- firmware/

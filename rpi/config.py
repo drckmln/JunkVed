@@ -113,10 +113,8 @@ ADMIN_TOKEN = os.getenv("JUNKVEND_ADMIN_TOKEN", "")
 REDEMPTION_MINIMUM = os.getenv("JUNKVEND_REDEEM_MIN_PHP", "")  # Set the approved minimum before use.
 
 # ─────────────────────────────────────────────
-# OFFLINE SQLITE DB (for when internet is down)
+# LOCAL LEDGER AND WEB SERVER
 # ─────────────────────────────────────────────
-OFFLINE_DB_PATH = "offline_transactions.db"
-
 STORE_DB_PATH = os.getenv("JUNKVEND_DB", os.path.join(
     _BASE_DIR, "junkvend.db" if USE_MOCK_HARDWARE else "junkvend_hardware.db"
 ))
@@ -125,14 +123,6 @@ WEB_HOST = os.getenv("JUNKVEND_WEB_HOST", "0.0.0.0" if USE_MOCK_HARDWARE else "1
 WEB_PORT = int(os.getenv("JUNKVEND_WEB_PORT", "8000"))
 DASHBOARD_DIR = os.path.join(os.path.dirname(_BASE_DIR), "dashboard")
 DEMO_ACTIONS_ENABLED = USE_MOCK_HARDWARE
-
-# ─────────────────────────────────────────────
-# DISPLAY / KIOSK SERVER
-# The Python backend hosts a local WebSocket server.
-# The Kiosk UI connects to this on the same machine.
-# ─────────────────────────────────────────────
-KIOSK_WS_HOST = "localhost"
-KIOSK_WS_PORT = 8765
 
 # ─────────────────────────────────────────────
 # CAMERA

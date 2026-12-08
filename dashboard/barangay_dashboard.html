@@ -249,7 +249,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
     <div class="row"><span>Machine</span><strong>JV-KIOSK-01</strong></div>
     <div class="row"><span>Bin capacity</span><strong>60 L</strong></div>
     <div class="row"><span>Firmware</span><strong>ESP32 v1.0</strong></div>
-    <div class="row"><span>FSM state</span><strong id="sideState">IDLE</strong></div>
+    <div class="row"><span>FSM state</span><strong id="sideState">—</strong></div>
     <div class="row"><span>Uptime</span><strong>14d 6h</strong></div>
   </div>
 
@@ -282,7 +282,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
       <span id="alertText">Check the notification status before dispatching collection.</span>
     </div>
     <div class="spacer"></div>
-    <button class="btn" id="bannerCollect">Mark as Collected</button>
+    <button class="btn" id="bannerCollect" disabled>Mark as Collected</button>
   </div>
 
   <section class="kpis">
@@ -333,8 +333,8 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
       <div class="card-head">
         <h3>Bin Fill Monitor</h3>
         <div class="toolbar">
-          <button class="btn" id="simulateBtn">Simulate Bottle</button>
-          <button class="btn primary" id="collectBtn">Mark as Collected</button>
+          <button class="btn" id="simulateBtn" disabled>Simulate Bottle</button>
+          <button class="btn primary" id="collectBtn" disabled>Mark as Collected</button>
         </div>
       </div>
       <div class="card-body">
@@ -343,21 +343,21 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
             <svg width="172" height="172" viewBox="0 0 172 172">
               <circle cx="86" cy="86" r="70" fill="none" stroke="#e8efec" stroke-width="15"/>
               <circle id="gaugeArc" cx="86" cy="86" r="70" fill="none" stroke="#10b981" stroke-width="15"
-                stroke-linecap="round" stroke-dasharray="439.8" stroke-dashoffset="96.8"/>
+                stroke-linecap="round" stroke-dasharray="439.8" stroke-dashoffset="439.8"/>
             </svg>
             <div class="center">
-              <div class="pct" id="gaugePct">78%</div>
+              <div class="pct" id="gaugePct">—</div>
               <div class="cap">bin capacity used</div>
             </div>
           </div>
           <div class="gauge-meta">
-            <div class="meta-row"><span class="k">Ultrasonic distance</span><span class="v" id="gaugeDistance">104 cm</span></div>
-            <div class="meta-row"><span class="k">Storage volume</span><span class="v" id="gaugeVolume">47.0 / 60 L</span></div>
+            <div class="meta-row"><span class="k">Ultrasonic distance</span><span class="v" id="gaugeDistance">—</span></div>
+            <div class="meta-row"><span class="k">Storage volume</span><span class="v" id="gaugeVolume">—</span></div>
             <div class="meta-row"><span class="k">Sensor</span><span class="v">JSN-SR04T</span></div>
             <div class="meta-row"><span class="k">Alert threshold</span><span class="v">85% &middot; 100%</span></div>
             <div class="meta-row"><span class="k">SMS gateway</span><span class="v" id="gaugeSms">Semaphore &middot; Ready</span></div>
             <div class="threshold">
-              <span class="tag ok" id="fillTag">Normal</span>
+              <span class="tag neutral" id="fillTag">Awaiting reading</span>
               <span class="tag neutral">Collector: R. Dela Peña</span>
               <span class="tag neutral">0917 &bull;&bull;&bull; 4567</span>
             </div>
@@ -384,7 +384,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
         <h3>Live Transaction Feed</h3>
         <div class="toolbar">
           <span class="pill"><span class="dot live"></span> Streaming</span>
-          <button class="btn" id="newTxBtn">Simulate Transaction</button>
+          <button class="btn" id="newTxBtn" disabled>Simulate Transaction</button>
         </div>
       </div>
       <div class="table-wrap">
@@ -491,50 +491,7 @@ const CATEGORIES = {
   pet_medium: { label: "PET Medium", cls: "pb_500ml",            payout: 1.00, min: 16, max: 30, color: "#3b82f6" },
   pet_large:  { label: "PET Large",  cls: "pb_1L / pb_1.5L",     payout: 1.50, min: 28, max: 50, color: "#7d3c98" }
 };
-const CITIZENS = [
-  { id: "QC-2024-001928", name: "Maria Santos" },
-  { id: "QC-2024-004471", name: "Juan dela Cruz" },
-  { id: "QC-2024-009823", name: "Ana Reyes" },
-  { id: "QC-2024-002055", name: "Pedro Ramos" },
-  { id: "QC-2024-006712", name: "Liza Mendoza" },
-  { id: "QC-2024-003340", name: "Carlo Bautista" }
-];
-
-const state = {
-  fillPct: 78,
-  bottlesToday: 142,
-  weightToday: 4.82,
-  incentivesToday: 186.00,
-  activeCitizens: 312,
-  counts: { pet_small: 60, pet_medium: 54, pet_large: 28 },
-  week: [
-    { d: "Mon", v: 34 }, { d: "Tue", v: 52 }, { d: "Wed", v: 41 },
-    { d: "Thu", v: 63 }, { d: "Fri", v: 58 }, { d: "Sat", v: 72 }, { d: "Sun", v: 60 }
-  ],
-  txSeq: 240,
-  transactions: [
-    { ref: "JV-2026-1207-001", citizen: "Maria Santos",    cat: "pet_medium", weight: 18.2, payout: 1.00, status: "accepted", time: "7:41 PM" },
-    { ref: "JV-2026-1207-002", citizen: "Juan dela Cruz",  cat: "pet_large",  weight: 32.5, payout: 1.50, status: "accepted", time: "7:38 PM" },
-    { ref: "JV-2026-1207-003", citizen: "Ana Reyes",       cat: "pet_small",  weight: 12.1, payout: 0.50, status: "accepted", time: "7:35 PM" },
-    { ref: "JV-2026-1207-004", citizen: "Maria Santos",    cat: "pet_large",  weight: 30.2, payout: 1.50, status: "accepted", time: "7:30 PM" },
-    { ref: "JV-2026-1207-005", citizen: "Pedro Ramos",     cat: "pet_medium", weight: 44.8, payout: 0.00, status: "rejected", time: "7:27 PM" },
-    { ref: "JV-2026-1207-006", citizen: "Liza Mendoza",    cat: "pet_small",  weight: 11.4, payout: 0.50, status: "accepted", time: "7:22 PM" },
-    { ref: "JV-2026-1207-007", citizen: "Carlo Bautista",  cat: "pet_medium", weight: 20.9, payout: 1.00, status: "accepted", time: "7:19 PM" },
-    { ref: "JV-2026-1207-008", citizen: "Ana Reyes",       cat: "pet_large",  weight: 33.8, payout: 1.50, status: "accepted", time: "7:14 PM" }
-  ],
-  collections: [
-    { id: "CL-2026-1205-01", date: "Dec 05, 2026", collector: "R. Dela Peña", volume: "60 L", weight: "58.4 kg", status: "completed" },
-    { id: "CL-2026-1201-02", date: "Dec 01, 2026", collector: "R. Dela Peña", volume: "60 L", weight: "57.1 kg", status: "completed" },
-    { id: "CL-2026-1127-03", date: "Nov 27, 2026", collector: "M. Aquino",    volume: "60 L", weight: "59.0 kg", status: "completed" }
-  ],
-  alerts: [
-    { kind: "warn", title: "85% bin threshold", text: "Will trigger Semaphore SMS to collector once reached.", time: "Pending" },
-    { kind: "info", title: "Thermal printer paper low", text: "58mm roll at ~18% &mdash; replace at next collection.", time: "12 min ago" },
-    { kind: "ok", title: "Offline cache synced", text: "3 queued SQLite transactions uploaded to Supabase.", time: "34 min ago" },
-    { kind: "ok", title: "AI model healthy", text: "best.onnx loaded &middot; 5 classes &middot; 85% threshold.", time: "1 h ago" }
-  ],
-  alertActive: false
-};
+const state = {};
 
 const fmt = (n) => "₱" + n.toFixed(2);
 const esc = (s) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -692,17 +649,12 @@ function renderDonut() {
   ).join("");
 }
 
-function renderLeaderboard() {
-  const totals = {};
-  state.transactions.filter(t => t.status === "accepted").forEach(t => {
-    totals[t.citizen] = (totals[t.citizen] || 0) + t.payout;
-  });
-  const ranked = Object.entries(totals).sort((a, b) => b[1] - a[1]).slice(0, 4);
+function renderLeaderboard(leaderboard) {
   const medals = ["#f59e0b", "#94a3b8", "#b45309", "#10b981"];
-  document.getElementById("leaderboard").innerHTML = ranked.map((r, i) =>
+  document.getElementById("leaderboard").innerHTML = leaderboard.slice(0, medals.length).map((r, i) =>
     '<div class="li">' +
       '<div class="ic" style="background:' + medals[i] + '22;color:' + medals[i] + ';font-weight:800;font-size:12px">' + (i + 1) + "</div>" +
-      "<div><strong>" + esc(r[0]) + "</strong><span>" + fmt(r[1]) + " earned today</span></div>" +
+      "<div><strong>" + esc(r.name) + "</strong><span>" + fmt(r.amount) + " earned today</span></div>" +
     "</div>"
   ).join("");
 }
@@ -841,6 +793,8 @@ function hydrate(snap) {
     el.disabled = demoOff;
     el.title = demoOff ? "Demo actions are disabled on hardware" : "";
   });
+  document.getElementById("collectBtn").disabled = false;
+  document.getElementById("bannerCollect").disabled = false;
 
   renderKpis();
   renderGauge();
@@ -849,7 +803,7 @@ function hydrate(snap) {
   renderAlerts();
   renderCollections();
   renderDonut();
-  renderLeaderboard();
+  renderLeaderboard(snap.leaderboard);
 }
 
 async function refresh() {

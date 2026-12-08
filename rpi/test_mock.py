@@ -1,74 +1,61 @@
-"""
-test_mock.py - Quick smoke test for all mock hardware components.
-Run from the rpi/ directory: python test_mock.py
-"""
-import sys
+"""Exercise the mock kiosk with an isolated copy of the SQLite ledger."""
+
 import os
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
-    sys.stdout.reconfigure(encoding='utf-8')
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+def run_smoke_test(hw, ledger, rates):
+    qcitizen_id = hw.scan_qr_code()
+    citizen = ledger.get_citizen(qcitizen_id)
+    assert citizen is not None, "Mock QR must match a demo resident"
+    assert hw.is_bottle_in_cradle(), "Mock IR must see the bottle"
 
-from hardware.controller import HardwareController
-from cloud.supabase_client import SupabaseClient
+    result = hw.capture_and_classify()
+    category = result["class_name"]
+    weight = hw.read_weight(category)
+    assert hw.validate_weight(category, weight), "Mock bottle weight is invalid"
 
-print("\n=== JunkVend Mock Hardware Test ===\n")
+    value = rates[category]
+    deposit = ledger.add_deposit(qcitizen_id, citizen["name"], category, weight, 0,
+                                 status="pending", unit_value=value)
+    hw.accept_bottle()
+    tx = ledger.finalize_route(deposit["reference_no"], accepted=True)
+    assert tx["new_balance"] == round(citizen["balance"] + value, 2)
+    assert 0 <= hw.read_bin_level()[0] <= 100
+    hw.print_receipt({
+        "citizen_id": qcitizen_id, "citizen_name": citizen["name"],
+        "bottle_category": category, "weight_g": weight,
+        "credited_amount": tx["payout"], "new_balance": tx["new_balance"],
+        "reference_no": tx["reference_no"], "timestamp": tx["created_at"],
+        "machine_id": tx["machine_id"], "unit_value": value,
+    })
 
-hw    = HardwareController()
-cloud = SupabaseClient()
 
-print("\n--- [1] QR Scanner ---")
-qid     = hw.scan_qr_code()
-citizen = cloud.get_citizen(qid)
-print(f"    Citizen: {citizen['name']} | Balance: PHP {citizen['balance']:.2f}")
+def main():
+    if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
 
-print("\n--- [2] IR Bottle Sensor ---")
-present = hw.is_bottle_in_cradle()
-print(f"    Bottle present: {present}")
+    with TemporaryDirectory() as folder:
+        os.environ["JUNKVEND_DB"] = str(Path(folder) / "smoke-test.sqlite")
+        os.environ["JUNKVEND_SEED_DEMO"] = "1"
+        from config import PAYOUT_RATES, USE_MOCK_HARDWARE
 
-print("\n--- [3] AI Classifier ---")
-result   = hw.capture_and_classify()
-category = result["class_name"]
-conf     = result["confidence"]
-print(f"    Class: {category} | Confidence: {conf*100:.1f}%")
+        if not USE_MOCK_HARDWARE:
+            raise SystemExit("This smoke test requires mock mode (JUNKVEND_MOCK=1).")
 
-print("\n--- [4] Load Cell Weight ---")
-weight = hw.read_weight(category)
-valid  = hw.validate_weight(category, weight)
-print(f"    Weight: {weight}g | Valid: {valid}")
+        from hardware.controller import HardwareController
+        from store import store
 
-print("\n--- [5] Servo Gate ---")
-hw.accept_bottle()
+        hw = HardwareController()
+        try:
+            print("\n=== JunkVend Mock Hardware Test ===\n")
+            run_smoke_test(hw, store, PAYOUT_RATES)
+        finally:
+            hw.close()
+    print("\nAll mock hardware and ledger checks passed.")
 
-print("\n--- [6] Ultrasonic Bin Level ---")
-fill_pct = hw.read_bin_fill_percent()
-print(f"    Fill level: {fill_pct}%")
 
-print("\n--- [7] Thermal Receipt Printer ---")
-import datetime
-hw.print_receipt({
-    "citizen_id":      qid,
-    "citizen_name":    citizen["name"],
-    "bottle_category": category,
-    "weight_g":        weight,
-    "credited_amount": 1.00,
-    "new_balance":     citizen["balance"] + 1.00,
-    "reference_no":    "JV-TEST-001",
-    "timestamp":       datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-})
-
-print("\n--- [8] Cloud Transaction Record ---")
-cloud.record_transaction({
-    "citizen_id":      qid,
-    "bottle_category": category,
-    "weight_g":        weight,
-    "credited_amount": 1.00,
-    "new_balance":     citizen["balance"] + 1.00,
-    "reference_no":    "JV-TEST-001",
-})
-cloud.update_balance(qid, citizen["balance"] + 1.00)
-
-print("\n" + "="*40)
-print("  ALL MOCK HARDWARE TESTS PASSED!")
-print("="*40 + "\n")
+if __name__ == "__main__":
+    main()
