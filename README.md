@@ -26,7 +26,7 @@ JunkVend/
 |   +-- ai/
 |   |   +-- classifier.py             # YOLOv8n-cls ONNX inference engine
 |   |   +-- models/
-|   |       +-- best.onnx             # Legacy five-size preview model
+|   |       +-- best.onnx             # Legacy five-size preview model.
 |   +-- cloud/
 |       +-- supabase_client.py        # Syncs pending records from the SQLite ledger
 |       +-- supabase_schema.sql       # Tables and permissions for cloud sync
