@@ -219,6 +219,10 @@ firmware, calibration, scanner/printer device paths, and an end-to-end test.
 Real hardware is selected with `JUNKVEND_MOCK=0`; the default remains mock mode.
 The kiosk screen is served at `/kiosk`, alongside `/admin` and `/citizen`.
 
+Capstone references: [original proposal](FINAL%20PROJECT%20IOT%20PROPOSAL.pdf),
+[combined hardware and software requirements](JunkVend_Chapter5_Hardware_and_Software_Requirements.docx),
+and [system diagrams](diagrams/view_diagrams.html).
+
 ---
 
 ## Hardware Components
