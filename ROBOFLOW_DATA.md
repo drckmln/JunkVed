@@ -12,23 +12,18 @@ audit metadata, and leaves the downloaded image bytes and source labels intact.
   **0 test**). The published version is auto-oriented and stretched to 640×640;
   no augmentations are listed. Its labels describe nominal size alone. The
   page does not supply resin verification, shape labels, or physical bottle IDs.
-- The Folder-format export endpoint required authorization (HTTP 401 without a
-  key). The **12 public v1 preview thumbnails** were downloaded to
-  `public_datasets/perasabasura-v1-preview/`: 4 at 250 mL, 2 at 350 mL, 1 at
-  500 mL, 5 at 1 L, none at 1.5 L. Each is 200×200. No exact byte duplicates
-  were found in that preview; the images have no known physical group or split
-  assignments, so this is **not** an independence check on the 350-image export.
-- JunkVend's existing detector and full-bottle crop check kept 3 of the 12
-  thumbnails, found no bottle in 8, and flagged 1 cut-off bottle. This checks
-  preview compatibility, not classifier accuracy or performance of the full
-  640×640 export.
+- The supplied Folder-format ZIP passed its integrity check and matches the
+  published v1 counts. All **350** images decoded at 640×640. Each size has
+  **50 train and 20 validation images**. The archive's README lists CC BY 4.0,
+  the same source as above, and no extra verification of resin or shape.
+- The full export was imported to `public_datasets/perasabasura-v1/` with
+  `roboflow_manifest.json`. The earlier 12 public thumbnails remain in
+  `public_datasets/perasabasura-v1-preview/` as a separate preview.
 
-To import all 350 images, sign in to Roboflow, open the v1 **Download Dataset**
-page, select **Folder** (single-label classification), and download the ZIP.
-Provide the ZIP or its local path; no credential is needed for the importer:
+To reproduce the import in a fresh checkout using the supplied ZIP:
 
 ```powershell
-python rpi/import_roboflow.py --archive C:\path\to\perasabasura-v1.zip
+python rpi/import_roboflow.py --archive PeraSaBasura_plastic-bottle.v1i.folder.zip
 ```
 
 The importer retains source split, label, nominal volume, and hashes. The public
@@ -38,10 +33,32 @@ not use its source validation set as proof of generalization to new physical
 bottles. The exact label match with the old size-preview `best.onnx` is not
 evidence of independent evaluation, since its training image list is unknown.
 
+## Full-export compatibility and split audit
+
+Running the current kiosk detector and crop check over the original split
+folders kept **111 of 350 images (31.7%)**. In the rest, the detector found no
+bottle in 209, flagged 19 boxes touching the frame edge, and found multiple
+boxes in 11.
+
+| Roboflow label | Usable single-bottle crops |
+| --- | ---: |
+| `pb_250ml` | 50/70 |
+| `pb_350ml` | 7/70 |
+| `pb_500ml` | 13/70 |
+| `pb_1L` | 15/70 |
+| `pb_1.5L` | 26/70 |
+
+There were no identical files or decoded image pairs across train and validation.
+A DCT perceptual hash comparison (Hamming distance ≤3) flagged **94
+cross-split pairs** involving 43 train and 35 validation images. Three
+same-label original filename groups also crossed splits. The flags warrant
+review; a similar hash or filename does not establish the physical identity of
+a bottle. Use a separately held-out physical test set for any accuracy claim.
+
 ## Label mapping and remaining physical coverage
 
 The mapping below records **the volume asserted by the source label**. No public
-thumbnail was promoted to an acceptance profile. A `pet_<volume>ml_<shape>`
+image was promoted to an acceptance profile. A `pet_<volume>ml_<shape>`
 assignment requires verified PET resin, marked volume, and a shape approved by
 the team, with a distinct physical-item record for split assignment.
 
