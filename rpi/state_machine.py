@@ -23,13 +23,16 @@ import datetime
 import uuid
 import sys
 import os
+import math
+import threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from config import PAYOUT_RATES, CONFIDENCE_THRESHOLD, BIN_ALERT_THRESHOLD_PERCENT
+from config import PAYOUT_RATES, CONFIDENCE_THRESHOLD, BIN_STOP_PERCENT, BIN_POLL_SECONDS, MACHINE_ID
 from hardware.controller import HardwareController
 from cloud.supabase_client import SupabaseClient
 from store import store as data_store
 from events import bus
+import runtime
 
 
 # ─────────────────────────────────────────────
@@ -47,6 +50,7 @@ class State:
     COMPLETE       = "COMPLETE"
     REJECTED       = "REJECTED"
     ERROR          = "ERROR"
+    PAUSED         = "PAUSED"
 
 
 class JunkVendMachine:
@@ -57,8 +61,12 @@ class JunkVendMachine:
 
     def __init__(self):
         self.hw     = HardwareController()
+        self.mock = self.hw.mock
         self.cloud  = SupabaseClient()
         self.state  = State.IDLE
+        self.last_bin_poll = float("-inf")
+        self.fill_pct = None
+        self.halted = False
 
         # Current transaction context (cleared at the start of each transaction)
         self.ctx = {}
@@ -78,17 +86,24 @@ class JunkVendMachine:
     def run(self):
         """Starts the main state machine loop. Runs indefinitely."""
         print(f"[FSM] Machine started. Initial state: {self.state}\n")
-        while True:
-            try:
-                self._step()
-            except KeyboardInterrupt:
-                print("\n[FSM] Shutdown signal received. Goodbye!")
-                break
-            except Exception as e:
-                print(f"[FSM] ❌ Unhandled error: {e}")
-                self._transition(State.ERROR)
-                time.sleep(3)
-                self._transition(State.IDLE)
+        if not self.mock:
+            self.cloud.start_sync(data_store)
+        try:
+            while True:
+                try:
+                    self._step()
+                except Exception as exc:
+                    print(f"[FSM] Hardware/transaction error: {exc}")
+                    self.halted = not self.mock
+                    self._transition(State.ERROR)
+                    self._notify_ui("ERROR", {"message": "Machine needs attention. Please notify the operator."})
+        except KeyboardInterrupt:
+            print("\n[FSM] Shutdown signal received. Goodbye!")
+        finally:
+            self.cloud.stop_sync()
+            self.hw.close()
+            data_store.update_telemetry(status="OFFLINE")
+            self._notify_ui("OFFLINE", {"message": "Kiosk controller stopped"})
 
     def _step(self):
         """Executes one step of the state machine based on the current state."""
@@ -126,6 +141,9 @@ class JunkVendMachine:
         elif self.state == State.ERROR:
             self._handle_error()
 
+        elif self.state == State.PAUSED:
+            self._handle_paused()
+
     # ─────────────────────────────────────────────
     # STATE HANDLERS
     # ─────────────────────────────────────────────
@@ -133,6 +151,13 @@ class JunkVendMachine:
     def _handle_idle(self):
         """IDLE: Reset context, display welcome screen, wait for resident."""
         self._reset_context()
+        if not self.mock:
+            if data_store.pending_routes():
+                raise RuntimeError("Unsettled routing attempt: check the physical bottle and use the operator tool")
+            self._poll_bin()
+            if self.fill_pct >= BIN_STOP_PERCENT:
+                self._transition(State.PAUSED)
+                return
         print(f"\n[{State.IDLE}] 👋 Welcome! Ready to accept recyclable bottles.")
         print("          Scan your QCitizen ID to begin...")
         self._notify_ui("IDLE", {"message": "Scan your QCitizen ID to begin"})
@@ -141,8 +166,14 @@ class JunkVendMachine:
 
     def _handle_scanning_id(self):
         """SCANNING_ID: Activate the QR scanner and wait for a valid scan."""
-        print(f"\n[{State.SCANNING_ID}] 🪪 Waiting for QCitizen ID QR scan...")
-        self._notify_ui("SCANNING_ID", {"message": "Hold your QCitizen ID over the scanner"})
+        if not self.mock:
+            self._poll_bin()
+            if self.fill_pct >= BIN_STOP_PERCENT:
+                self._transition(State.PAUSED)
+                return
+        if runtime.kiosk["state"] != "SCANNING_ID":
+            print(f"\n[{State.SCANNING_ID}] 🪪 Waiting for QCitizen ID QR scan...")
+            self._notify_ui("SCANNING_ID", {"message": "Hold your QCitizen ID over the scanner"})
 
         qcitizen_id = self.hw.scan_qr_code()
 
@@ -167,6 +198,7 @@ class JunkVendMachine:
             return
 
         # Store citizen context for this transaction
+        self.hw.prepare_empty_cradle()
         self.ctx["citizen"] = citizen
         print(f"[SCANNING_ID] ✅ Citizen verified: {citizen['name']} | Balance: PHP {citizen['balance']:.2f}")
         self._transition(State.ID_VERIFIED)
@@ -190,14 +222,27 @@ class JunkVendMachine:
         self._notify_ui("WAITING_BOTTLE", {"message": "Insert your clean, empty PET bottle"})
 
         # Poll the IR sensor until a bottle is detected (or timeout)
-        timeout = 30    # seconds
-        start   = time.time()
-        while time.time() - start < timeout:
+        deadline = time.monotonic() + 30
+        next_feed, attempts = time.monotonic(), 0
+        while time.monotonic() < deadline:
+            if not self.mock:
+                self._poll_bin()
+                if self.fill_pct >= BIN_STOP_PERCENT:
+                    if self.hw.is_bottle_in_cradle():
+                        self.ctx["reject_reason"] = "Storage is full. Please take your bottle back."
+                        self._transition(State.REJECTED)
+                    else:
+                        self._transition(State.PAUSED)
+                    return
             if self.hw.is_bottle_in_cradle():
                 print("[WAITING_BOTTLE] 🍶 Bottle detected in cradle!")
                 time.sleep(0.5)  # Let it settle
                 self._transition(State.CLASSIFYING)
                 return
+            if self.hw.feeder_enabled and attempts < 3 and time.monotonic() >= next_feed:
+                self.hw.feed_once()
+                attempts += 1
+                next_feed = time.monotonic() + 2
             time.sleep(0.5)
 
         # Timeout — return to idle
@@ -224,7 +269,7 @@ class JunkVendMachine:
             return
 
         # Reject if confidence is too low (unsure what it is)
-        if class_name == "empty_cradle" or confidence < CONFIDENCE_THRESHOLD:
+        if class_name not in PAYOUT_RATES or not math.isfinite(confidence) or confidence < CONFIDENCE_THRESHOLD:
             self.ctx["reject_reason"] = "Could not identify the bottle. Please try again."
             self.ctx["model_class"] = class_name
             print(f"[CLASSIFYING] ? Low confidence or empty cradle ({confidence*100:.1f}%)")
@@ -235,7 +280,7 @@ class JunkVendMachine:
 
         # Valid PET bottle classified
         self.ctx["bottle_category"] = class_name
-        self.ctx["model_class"]     = class_name
+        self.ctx["model_class"]     = result.get("raw_class", class_name)
         self.ctx["ai_confidence"]   = confidence
         print(f"[CLASSIFYING] ✅ Accepted: {class_name} ({confidence*100:.1f}% confidence)")
         self._transition(State.WEIGHING)
@@ -259,7 +304,6 @@ class JunkVendMachine:
             )
             self._record_rejection(category, weight, self.ctx["reject_reason"])
             print(f"[WEIGHING] ❌ Weight validation FAILED: {weight}g for {category}")
-            self.hw.reject_bottle()
             self._transition(State.REJECTED)
             return
 
@@ -273,28 +317,38 @@ class JunkVendMachine:
         weight   = self.ctx["weight_g"]
 
         current = data_store.get_citizen(citizen["qcitizen_id"]) or citizen
-        credit_amount = PAYOUT_RATES.get(category, 0.00)
+        credit_amount = PAYOUT_RATES[category]
 
-        print(f"\n[{State.PROCESSING}] ?? Crediting PHP {credit_amount:.2f} to {current['name']}")
+        if not self.mock and self._poll_bin(force=True) >= BIN_STOP_PERCENT:
+            self.ctx["reject_reason"] = "Storage is full. Please take your bottle back."
+            self._record_rejection(category, weight, self.ctx["reject_reason"])
+            self._transition(State.REJECTED)
+            return
 
         # Generate transaction reference number
         ref_no = f"JV-{datetime.datetime.now().strftime('%Y%m%d')}-{str(uuid.uuid4())[:6].upper()}"
-        tx = data_store.add_deposit(
+        data_store.add_deposit(
             qcitizen_id=current["qcitizen_id"],
             citizen_name=current["name"],
             category=category,
             weight_g=weight,
-            payout=credit_amount,
-            status="accepted",
+            payout=0,
+            unit_value=credit_amount,
+            status="pending",
             reference_no=ref_no,
             model_class=self.ctx.get("model_class"),
         )
+        self._notify_ui("PROCESSING", {"message": "Routing your bottle…", "category": category,
+                                       "weight_g": weight, "unit_value": credit_amount})
+        self.hw.accept_bottle()
+        tx = data_store.finalize_route(ref_no, accepted=True)
         new_balance = tx["new_balance"]
 
         self.ctx["reference_no"]   = ref_no
         self.ctx["credited_amount"] = credit_amount
         self.ctx["new_balance"]    = new_balance
         self.ctx["citizen"]        = {**current, "balance": new_balance}
+        self.ctx["timestamp"]      = tx["created_at"]
 
         print(f"            New Balance: PHP {new_balance:.2f}")
         self._notify_ui("PROCESSING", {
@@ -303,22 +357,8 @@ class JunkVendMachine:
             "new_balance": new_balance
         })
 
-        # Mirror the transaction and balance to the cloud (mock or Supabase)
-        self.cloud.record_transaction({
-            "citizen_id":       current["qcitizen_id"],
-            "bottle_category":  category,
-            "weight_g":         weight,
-            "credited_amount":  credit_amount,
-            "new_balance":      new_balance,
-            "reference_no":     ref_no,
-        })
-        self.cloud.update_balance(current["qcitizen_id"], new_balance)
-
-        # Physically route the bottle into storage
-        self.hw.accept_bottle()
-
-        # Check bin fill level and alert if needed
-        self._check_bin_level()
+        if self.mock:
+            self._check_bin_level()
 
         bus.publish({"type": "update"})
         self._transition(State.PRINTING)
@@ -336,17 +376,28 @@ class JunkVendMachine:
             "credited_amount": self.ctx["credited_amount"],
             "new_balance":     self.ctx["new_balance"],
             "reference_no":    self.ctx["reference_no"],
-            "timestamp":       datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "timestamp":       self.ctx["timestamp"],
+            "machine_id":      MACHINE_ID,
+            "unit_value":      PAYOUT_RATES[self.ctx["bottle_category"]],
         }
 
-        self.hw.print_receipt(receipt_data)
+        try:
+            self.hw.print_receipt(receipt_data)
+            self.ctx["receipt_printed"] = True
+        except Exception as exc:
+            self.ctx["receipt_printed"] = False
+            print(f"[PRINTER] Credited transaction {self.ctx['reference_no']}; receipt failed: {exc}")
         self._transition(State.COMPLETE)
 
     def _handle_complete(self):
         """COMPLETE: Show success screen briefly, then return to IDLE."""
         print(f"\n[{State.COMPLETE}] ✅ Transaction complete! Returning to IDLE in 5 seconds...")
         self._notify_ui("COMPLETE", {
-            "message": "Thank you for recycling!",
+            "message": "Thank you for recycling!" if self.ctx["receipt_printed"] else "Credited. Receipt unavailable; check your history.",
+            "reference_no": self.ctx["reference_no"],
+            "category": self.ctx["bottle_category"],
+            "weight_g": self.ctx["weight_g"],
+            "unit_value": self.ctx["credited_amount"],
             "credited_amount": self.ctx.get("credited_amount", 0),
             "new_balance":     self.ctx.get("new_balance", 0)
         })
@@ -365,10 +416,17 @@ class JunkVendMachine:
         self._transition(State.IDLE)
 
     def _handle_error(self):
-        """ERROR: A critical error occurred. Display error screen."""
-        print(f"\n[{State.ERROR}] 🔴 Machine error. Restarting in 5 seconds...")
-        self._notify_ui("ERROR", {"message": "Machine error. Please try again in a moment."})
-        time.sleep(5)
+        time.sleep(2)
+        if not self.halted:
+            self._transition(State.IDLE)
+
+    def _handle_paused(self):
+        if runtime.kiosk["state"] != "PAUSED":
+            self._notify_ui("PAUSED", {"message": "Storage is full. Waiting for collection."})
+        if self._poll_bin() < BIN_STOP_PERCENT:
+            self._transition(State.IDLE)
+        else:
+            time.sleep(1)
 
     # ─────────────────────────────────────────────
     # HELPERS
@@ -378,7 +436,8 @@ class JunkVendMachine:
         """Moves the FSM to a new state."""
         print(f"[FSM] ── {self.state} → {new_state}")
         self.state = new_state
-        data_store.update_telemetry(fsm_state=new_state)
+        status = new_state if new_state in (State.ERROR, State.PAUSED) else "ONLINE"
+        data_store.update_telemetry(fsm_state=new_state, status=status)
         bus.publish({"type": "status", "state": new_state})
 
     def _reset_context(self):
@@ -414,26 +473,32 @@ class JunkVendMachine:
         print(f"[LEDGER] Rejected attempt recorded: {ref_no}")
         bus.publish({"type": "update"})
 
+    def _poll_bin(self, *, force=False):
+        if force or time.monotonic() - self.last_bin_poll >= BIN_POLL_SECONDS:
+            self._check_bin_level()
+        return self.fill_pct
+
     def _check_bin_level(self):
         """Reads the ultrasonic sensor and sends an SMS alert if bin is nearly full."""
-        fill_pct = self.hw.read_bin_fill_percent()
-        raised = data_store.update_telemetry(
-            fill_pct=fill_pct,
-            distance_cm=round(60.0 * (1 - fill_pct / 100.0), 1),
-        )
+        fill_pct, distance_cm = self.hw.read_bin_level()
+        raised = data_store.update_telemetry(fill_pct=fill_pct, distance_cm=distance_cm)
+        self.fill_pct = fill_pct
+        self.last_bin_poll = time.monotonic()
+        bus.publish({"type": "update"})
         print(f"[FSM] 📦 Bin fill level: {fill_pct}%")
 
         if raised:
             print(f"[FSM] 🚨 Bin is {fill_pct}% full! Sending SMS alert to barangay...")
-            self._send_sms_alert(fill_pct)
+            threading.Thread(target=self._send_sms_alert, args=(fill_pct,), daemon=True).start()
 
     def _send_sms_alert(self, fill_pct: float):
         """Sends an SMS alert via Semaphore API (Philippine SMS)."""
         from config import SEMAPHORE_API_KEY, BARANGAY_CONTACT_NUMBER
         import requests
 
-        if SEMAPHORE_API_KEY == "your-semaphore-api-key":
-            print("[SMS] ℹ️  Semaphore API key not configured. Skipping SMS (mock).")
+        if self.mock or SEMAPHORE_API_KEY in ("", "your-semaphore-api-key") or BARANGAY_CONTACT_NUMBER == "09XXXXXXXXX":
+            data_store.update_sms_status("Demo only" if self.mock else "Not configured")
+            bus.publish({"type": "update"})
             return
 
         message = (
@@ -447,12 +512,14 @@ class JunkVendMachine:
                 "message":    message,
                 "sendername": "JUNKVENDQC"
             }, timeout=10)
-            if response.status_code == 200:
-                print(f"[SMS] ✅ Alert sent to {BARANGAY_CONTACT_NUMBER}")
+            if response.ok and isinstance(response.json(), list) and response.json():
+                data_store.update_sms_status("Submitted to SMS gateway")
             else:
-                print(f"[SMS] ❌ SMS failed: {response.text}")
+                data_store.update_sms_status("SMS delivery request failed")
         except Exception as e:
-            print(f"[SMS] ❌ SMS error: {e}")
+            print(f"[SMS] Gateway request failed: {type(e).__name__}")
+            data_store.update_sms_status("SMS delivery request failed")
+        bus.publish({"type": "update"})
 
     def _notify_ui(self, state: str, data: dict):
         """
@@ -461,6 +528,7 @@ class JunkVendMachine:
         (In this version, just prints to console.)
         """
         import json
-        payload = json.dumps({"state": state, "data": data})
+        runtime.kiosk = {"state": state, "data": data}
+        payload = json.dumps(runtime.kiosk)
         bus.publish({"type": "kiosk", "state": state, "data": data})
         print(f"[UI] 📤 → {payload}")

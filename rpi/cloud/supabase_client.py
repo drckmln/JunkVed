@@ -11,9 +11,10 @@
 import sys
 import os
 import datetime
+import threading
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from config import SUPABASE_URL, SUPABASE_ANON_KEY, USE_MOCK_HARDWARE
+from config import SUPABASE_URL, SUPABASE_SERVER_KEY, USE_MOCK_HARDWARE, MACHINE_ID
 
 
 # ─────────────────────────────────────────────
@@ -37,25 +38,77 @@ class SupabaseClient:
     """
 
     def __init__(self):
-        self._is_mock = USE_MOCK_HARDWARE or "your-project-id" in SUPABASE_URL
+        self.enabled = not USE_MOCK_HARDWARE and "your-project-id" not in SUPABASE_URL and SUPABASE_SERVER_KEY not in (
+            "", "your-supabase-anon-key"
+        )
+        self._stop = threading.Event()
+        self._is_mock = not self.enabled
+        self._db = dict(MOCK_CITIZENS_DB) if USE_MOCK_HARDWARE else {}
 
-        if self._is_mock:
+        if USE_MOCK_HARDWARE:
             print("[CLOUD] ☁️  Running with MOCK DATABASE (no Supabase connection needed).")
-            self._db = dict(MOCK_CITIZENS_DB)  # local copy
-        else:
+        elif self.enabled:
             self._init_supabase()
+        else:
+            print("[CLOUD] Supabase not configured; using the local ledger.")
 
     def _init_supabase(self):
         """Initializes the real Supabase client."""
         try:
-            from supabase import create_client
-            self.client = create_client(SUPABASE_URL, SUPABASE_ANON_KEY)
-            print(f"[CLOUD] ✅ Connected to Supabase: {SUPABASE_URL}")
+            from supabase import ClientOptions, create_client
+            self.client = create_client(SUPABASE_URL, SUPABASE_SERVER_KEY, options=ClientOptions(postgrest_client_timeout=3))
+            print("[CLOUD] Supabase sync configured.")
             self._is_mock = False
         except Exception as e:
             print(f"[CLOUD] ❌ Supabase connection failed: {e}. Falling back to offline mode.")
             self._is_mock = True
-            self._db = dict(MOCK_CITIZENS_DB)
+            self.enabled = False
+
+    def start_sync(self, ledger):
+        if not self.enabled:
+            return
+
+        def sync_loop():
+            while not self._stop.is_set():
+                try:
+                    for row in ledger.unsynced_deposits():
+                        if self._stop.is_set():
+                            return
+                        self.client.table("transactions").upsert({
+                            "reference_no": row["reference_no"], "machine_id": row["machine_id"],
+                            "citizen_id": row["qcitizen_id"], "bottle_category": row["category"],
+                            "weight_g": row["weight_g"], "unit_value": row["unit_value"],
+                            "credited_amount": row["payout"], "new_balance": row["balance_after"],
+                            "timestamp": datetime.datetime.fromisoformat(row["created_at"]).astimezone().isoformat(),
+                        }, on_conflict="reference_no").execute()
+                        ledger.mark_deposit_synced(row["reference_no"])
+                    for row in ledger.unsynced_balances():
+                        if self._stop.is_set():
+                            return
+                        self.client.table("citizens").upsert({
+                            "qcitizen_id": row["qcitizen_id"], "name": row["name"], "balance": row["balance"],
+                        }, on_conflict="qcitizen_id").execute()
+                        ledger.mark_balance_synced(row["qcitizen_id"], row["balance"])
+                    status = ledger.get_state()
+                    self.client.table("machines").upsert({
+                        "id": MACHINE_ID, "storage_fill_level": float(status.get("bin_fill_pct", 0)),
+                        "status": status.get("status", "OFFLINE"), "last_ping": datetime.datetime.now().astimezone().isoformat(),
+                        "collection_needed": status.get("collection_due") == "1",
+                    }, on_conflict="id").execute()
+                    for row in ledger.unsynced_reports():
+                        if self._stop.is_set():
+                            return
+                        row["created_at"] = datetime.datetime.fromisoformat(row["created_at"]).astimezone().isoformat()
+                        self.client.table("kiosk_events").upsert(row, on_conflict="event_id").execute()
+                        ledger.mark_report_synced(row["event_id"])
+                except Exception as exc:
+                    print(f"[CLOUD] Sync pending; retrying in 15s ({type(exc).__name__}).")
+                self._stop.wait(15)
+
+        threading.Thread(target=sync_loop, name="JunkVendCloudSync", daemon=True).start()
+
+    def stop_sync(self):
+        self._stop.set()
 
     # ─────────────────────────────────────────────
     # CITIZEN OPERATIONS
@@ -112,7 +165,7 @@ class SupabaseClient:
         transaction = {
             **data,
             "timestamp":  datetime.datetime.now().isoformat(),
-            "machine_id": "JVMATA-001",
+            "machine_id": MACHINE_ID,
         }
 
         if self._is_mock:
@@ -147,7 +200,7 @@ class SupabaseClient:
                 "storage_fill_level": fill_level,
                 "status":            status,
                 "last_ping":         datetime.datetime.now().isoformat(),
-            }).eq("id", "JVMATA-001").execute()
+            }).eq("id", MACHINE_ID).execute()
         except Exception as e:
             print(f"[CLOUD] ❌ update_machine_status error: {e}")
 

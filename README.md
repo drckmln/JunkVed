@@ -162,10 +162,10 @@ cycle. Keep that terminal open while using the dashboards.
 * Both pages hydrate from the local SQLite store and refresh through the
   WebSocket at `/ws`; they fall back to polling every 10 seconds if the socket
   drops.
-* On the Raspberry Pi, replace `localhost` with the Pi's LAN IP so barangay
-  staff and residents can open the dashboards from phones or PCs.
-* The HTML files can also be opened directly from disk; they automatically
-  target `http://localhost:8000` (CORS is enabled).
+* Run the Raspberry Pi prototype on its local browser. Use synthetic data for
+  LAN demos and configure `JUNKVEND_WEB_HOST=0.0.0.0` to opt in to LAN access.
+* In mock mode the HTML files can be opened from disk and target
+  `http://localhost:8000`. In hardware mode open the served routes instead.
 * Switch citizen accounts from the selector in the citizen header, or open
   `http://localhost:8000/citizen?id=QC-2024-004471`.
 
@@ -173,12 +173,12 @@ Environment overrides:
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
-| `JUNKVEND_WEB_HOST` | `0.0.0.0` | Dashboard bind address |
+| `JUNKVEND_WEB_HOST` | `0.0.0.0` (mock), `127.0.0.1` (hardware) | Dashboard bind address |
 | `JUNKVEND_WEB_PORT` | `8000` | Dashboard port |
-| `JUNKVEND_DB` | `rpi/junkvend.db` | SQLite ledger/state path |
+| `JUNKVEND_DB` | `rpi/junkvend.db` (mock), `rpi/junkvend_hardware.db` (hardware) | SQLite ledger/state path |
 
 ### Demo actions
-When `USE_MOCK_HARDWARE = True`, the admin **Simulate Bottle**,
+When `JUNKVEND_MOCK=1`, the admin **Simulate Bottle**,
 **Simulate Transaction**, and **Mark as Collected** buttons call the local API
 and update both dashboards immediately. On real hardware the demo transaction
 endpoint returns `403`; collections remain available.
@@ -192,42 +192,31 @@ endpoint returns `403`; collections remain available.
 | GET | `/api/citizens` | Citizen selector list |
 | GET | `/api/citizen/{qcitizen_id}` | Citizen balance, history, rewards, level |
 | POST | `/api/demo/transaction` | Simulate a deposit (mock mode only) |
-| POST | `/api/collections` | Log a collection and reset the bin |
-| POST | `/api/redemptions` | Redeem a citizen reward |
+| GET | `/api/kiosk` | Kiosk screen state, storage fill, and fixed prices |
+| POST | `/api/collections` | Log a sensor-verified collection (operator token in hardware mode) |
+| POST | `/api/redemptions` | Redeem a demo reward (mock mode only) |
 | WS | `/ws` | Live update notifications |
 
 ---
 
 ## Configuration & Credentials
 
-Copy `.env.example` to `.env` (or export environment variables) before enabling
-cloud/SMS features:
-* `SUPABASE_URL`, `SUPABASE_ANON_KEY`
+Export environment variables before enabling cloud/SMS features. If using a
+local `.env` copied from `.env.example`, load and export it in your shell first.
+* `SUPABASE_URL`, `SUPABASE_SERVER_KEY`
 * `SEMAPHORE_API_KEY`, `BARANGAY_CONTACT_NUMBER`
 
-In [`rpi/config.py`](rpi/config.py), toggle hardware mode:
-```python
-USE_MOCK_HARDWARE = True   # Development on laptop
-USE_MOCK_HARDWARE = False  # Production on Raspberry Pi 5
-```
-
-The local ledger database (`rpi/junkvend.db`) is created and seeded on first
-run, so both dashboards work before Supabase is configured.
+Use `JUNKVEND_MOCK=1` for laptop development or `JUNKVEND_MOCK=0` after real
+hardware setup. Only mock mode automatically seeds demo accounts by default.
 
 ---
 
 ## Hardware Deployment
 
-1. Set `USE_MOCK_HARDWARE = False` in `rpi/config.py`.
-2. Flash `esp32/firmware/junk_vend_esp32.ino` to the ESP32 using the Arduino
-   IDE. Install these libraries via **Tools > Manage Libraries**:
-   * `ArduinoJson`
-   * `HX711` (Bogdan Necula)
-   * `ESP32Servo` (Kevin Harrington)
-3. Wire the ESP32 to the Raspberry Pi over USB (JSON protocol at `115200`
-   baud) and connect the camera, QR scanner, and thermal printer to the Pi.
-4. Run `python rpi/main.py` on the Pi, then open the dashboards at
-   `http://<pi-ip>:8000/` and `http://<pi-ip>:8000/citizen`.
+Follow [the hardware setup and presentation checklist](HARDWARE_DEMO.md) for
+firmware, calibration, scanner/printer device paths, and an end-to-end test.
+Real hardware is selected with `JUNKVEND_MOCK=0`; the default remains mock mode.
+The kiosk screen is served at `/kiosk`, alongside `/admin` and `/citizen`.
 
 ---
 

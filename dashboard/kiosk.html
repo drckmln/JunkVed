@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JunkVend Kiosk</title>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#edf4f0;color:#142a23;font:18px system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:24px} header{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#245044}
+section{margin-top:24px;background:white;border-radius:18px;padding:clamp(20px,5vw,48px);border:1px solid #d3e4dc}
+h1{margin:0;font-size:clamp(28px,6vw,58px)} p{margin:10px 0} #state{font-size:14px;font-weight:700;color:#276452}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:14px;margin:24px 0 0}
+dl div{padding:10px;background:#ecf6f1;border-radius:9px} dt{font-size:14px;color:#245044} dd{margin:2px 0 0;font-weight:700}
+#rates{margin-top:18px;color:#245044;font-size:15px} [hidden]{display:none!important}
+</style>
+</head>
+<body><main>
+<header><strong>JunkVend • MATA Compound</strong><span id="bin">Storage: checking…</span></header>
+<section aria-live="polite"><div id="state">CONNECTING</div><h1 id="msg">Starting JunkVend</h1>
+<dl id="details" hidden></dl></section>
+<p id="rates"></p>
+</main>
+<script>
+const fmt = n => new Intl.NumberFormat('en-PH', {style:'currency', currency:'PHP'}).format(n);
+const categories = {pet_small:'PET Small', pet_medium:'PET Medium', pet_large:'PET Large'};
+const details = document.getElementById('details');
+let lastRender = '';
+async function refresh() {
+  try {
+    const response = await fetch('/api/kiosk', {cache:'no-store'});
+    if (!response.ok) throw new Error('Offline');
+    render(await response.json());
+  } catch {
+    render({state:'OFFLINE', data:{message:'Kiosk connection unavailable'}, fill_pct:null, rates:{}});
+  }
+}
+function render(view) {
+  const key = JSON.stringify(view);
+  if (key === lastRender) return;
+  lastRender = key;
+  const d = view.data;
+  document.getElementById('state').textContent = view.state.replaceAll('_',' ');
+  document.getElementById('msg').textContent = d.message;
+  document.getElementById('bin').textContent = view.fill_pct === null ? 'Storage unavailable' :
+    `Storage: ${Math.round(view.fill_pct)}%${view.collection_needed ? ' • Collection needed' : ''}`;
+  const metrics = {
+    'Category':categories[d.category], 'Weight':Number.isFinite(d.weight_g) ? d.weight_g.toFixed(1) + ' g' : null,
+    'Fixed value':Number.isFinite(d.unit_value) ? fmt(d.unit_value) : null,
+    'Earned':Number.isFinite(d.credited_amount) ? fmt(d.credited_amount) : null,
+    'Balance':Number.isFinite(d.new_balance ?? d.balance) ? fmt(d.new_balance ?? d.balance) : null, 'Reference':d.reference_no,
+  };
+  details.replaceChildren();
+  for (const [label, value] of Object.entries(metrics)) {
+    if (!value) continue;
+    const item = document.createElement('div');
+    const term = document.createElement('dt'); term.textContent = label;
+    const desc = document.createElement('dd'); desc.textContent = value;
+    item.append(term, desc); details.append(item);
+  }
+  details.hidden = !details.childElementCount;
+  document.getElementById('rates').textContent = Object.entries(view.rates).map(([key, rate]) =>
+    `${categories[key]} ${fmt(rate)} per bottle`).join(' • ');
+}
+async function poll() { await refresh(); setTimeout(poll, 750); }
+poll();
+</script>
+</body>
+</html>

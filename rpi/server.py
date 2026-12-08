@@ -1,5 +1,6 @@
 import asyncio
 import datetime
+import hmac
 import os
 import random
 import sys
@@ -10,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
@@ -18,6 +19,8 @@ from pydantic import BaseModel
 import runtime
 from config import (
     BIN_ALERT_THRESHOLD_PERCENT,
+    BIN_STOP_PERCENT,
+    ADMIN_TOKEN,
     DASHBOARD_DIR,
     DEMO_ACTIONS_ENABLED,
     PAYOUT_RATES,
@@ -32,6 +35,7 @@ from store import CATEGORY_LABELS, store as data_store
 DASH = Path(DASHBOARD_DIR)
 ADMIN_PAGE = DASH / "barangay_dashboard.html"
 CITIZEN_PAGE = DASH / "citizen_dashboard.html"
+KIOSK_PAGE = DASH / "kiosk.html"
 
 
 @asynccontextmanager
@@ -41,12 +45,8 @@ async def lifespan(_app):
 
 
 app = FastAPI(title="JunkVend Backend", version="1.0.0", lifespan=lifespan)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+if USE_MOCK_HARDWARE:
+    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 
 class CollectReq(BaseModel):
@@ -81,7 +81,8 @@ def _snapshot():
     machine["allow_demo"] = DEMO_ACTIONS_ENABLED
     machine["collector"] = "R. Dela Peña"
     machine["collector_number"] = "0917 ••• 4567"
-    machine["sms_status"] = "SMS Sent" if machine["alert_active"] else "Ready"
+    if not USE_MOCK_HARDWARE and runtime.machine is None:
+        machine["status"] = "OFFLINE"
     snap["server_time"] = datetime.datetime.now().isoformat()
     snap["rewards"] = []
     return snap
@@ -112,6 +113,22 @@ def citizen_page_file():
     return _page(CITIZEN_PAGE)
 
 
+@app.get("/kiosk")
+def kiosk_page():
+    return _page(KIOSK_PAGE)
+
+
+@app.get("/api/kiosk")
+def kiosk_status():
+    if not USE_MOCK_HARDWARE and runtime.machine is None:
+        view = {"state": "OFFLINE", "data": {"message": "Kiosk controller not running"}}
+    else:
+        view = runtime.kiosk
+    machine = data_store.get_state()
+    return {**view, "fill_pct": float(machine["bin_fill_pct"]) if machine["bin_last_read"] or USE_MOCK_HARDWARE else None,
+            "collection_needed": machine["alert_active"] == "1", "rates": PAYOUT_RATES}
+
+
 @app.get("/api/health")
 def health():
     return {"status": "ok", "mode": "MOCK" if USE_MOCK_HARDWARE else "HARDWARE"}
@@ -135,15 +152,30 @@ def citizen_snapshot(qcitizen_id: str):
     machine = _snapshot()["machine"]
     snap["kiosk"]["fill_pct"] = machine["bin_fill_pct"]
     snap["kiosk"]["status"] = (
-        "Accepting bottles" if machine["bin_fill_pct"] < 95 else "Paused — bin full"
+        "Kiosk offline" if machine["status"] == "OFFLINE" else
+        "Needs operator attention" if machine["status"] == "ERROR" else
+        "Paused — bin full" if machine["bin_fill_pct"] >= BIN_STOP_PERCENT else "Accepting bottles"
     )
+    snap["allow_demo_rewards"] = DEMO_ACTIONS_ENABLED
+    if not DEMO_ACTIONS_ENABLED:
+        snap["rewards"] = []
     return snap
 
 
 @app.post("/api/collections")
-def mark_collected(req: CollectReq | None = None):
-    collector = (req.collector if req else None) or "R. Dela Peña"
-    collection = data_store.mark_collected(collector)
+def mark_collected(req: CollectReq | None = None, x_admin_token: str = Header(default="")):
+    collector = ((req.collector if req else None) or "").strip()
+    if not DEMO_ACTIONS_ENABLED:
+        if not ADMIN_TOKEN or not hmac.compare_digest(x_admin_token.encode(), ADMIN_TOKEN.encode()):
+            raise HTTPException(status_code=403, detail="The configured operator token is required.")
+        if not collector or len(collector) > 80:
+            raise HTTPException(status_code=400, detail="Provide the collector's name (up to 80 characters).")
+        if runtime.machine is None:
+            raise HTTPException(status_code=409, detail="Start the kiosk controller to confirm the empty bin.")
+    try:
+        collection = data_store.mark_collected(collector or "Demo operator", verified=not DEMO_ACTIONS_ENABLED)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     machine = runtime.machine
     if machine is not None and getattr(machine, "mock", False):
         machine.hw.reset_mock_bin()
@@ -153,6 +185,8 @@ def mark_collected(req: CollectReq | None = None):
 
 @app.post("/api/redemptions")
 def redeem(req: RedeemReq):
+    if not DEMO_ACTIONS_ENABLED:
+        raise HTTPException(status_code=403, detail="Redeem in person at the authorized counter.")
     ok, result = data_store.redeem(req.qcitizen_id, req.reward_id)
     if not ok:
         raise HTTPException(status_code=400, detail=result.get("error", "Redemption failed"))
@@ -191,7 +225,8 @@ def demo_transaction(req: DemoTxReq | None = None):
         model_class={"pet_small": "pb_350ml", "pet_medium": "pb_500ml", "pet_large": "pb_1L"}[category],
         reason="Demo: weight mismatch" if rejected else None,
     )
-    fill = data_store.bump_fill(0.4 if rejected else round(random.uniform(0.8, 1.6), 1))
+    fill = (float(data_store.get_state()["bin_fill_pct"]) if rejected
+            else data_store.bump_fill(round(random.uniform(0.8, 1.6), 1)))
     machine = runtime.machine
     if machine is not None and getattr(machine, "mock", False):
         machine.hw.set_mock_fill(fill)
@@ -201,6 +236,12 @@ def demo_transaction(req: DemoTxReq | None = None):
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
+    if not USE_MOCK_HARDWARE:
+        origin = websocket.headers.get("origin")
+        host = websocket.headers.get("host")
+        if origin and origin not in (f"http://{host}", f"https://{host}"):
+            await websocket.close(code=1008)
+            return
     await websocket.accept()
     queue = await bus.subscribe()
     try:

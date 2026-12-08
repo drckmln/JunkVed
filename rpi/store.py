@@ -1,4 +1,5 @@
 import datetime
+import json
 import os
 import random
 import sqlite3
@@ -6,14 +7,20 @@ import sys
 import threading
 import uuid
 from contextlib import contextmanager
+from decimal import Decimal
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from config import (
     BIN_ALERT_THRESHOLD_PERCENT,
+    BIN_STOP_PERCENT,
+    COLLECTION_EMPTY_PERCENT,
     DEMO_ACTIONS_ENABLED,
+    MACHINE_ID,
     PAYOUT_RATES,
+    SEED_DEMO_DATA,
     STORE_DB_PATH,
+    USE_MOCK_HARDWARE,
     WEIGHT_TOLERANCE,
 )
 
@@ -60,6 +67,9 @@ DEFAULT_STATE = {
     "status": "ONLINE",
     "alert_active": "0",
     "last_update": "",
+    "bin_last_read": "",
+    "collection_due": "0",
+    "sms_status": "Ready",
 }
 
 
@@ -145,9 +155,27 @@ class Store:
                     key   TEXT PRIMARY KEY,
                     value TEXT
                 );
+                CREATE TABLE IF NOT EXISTS reporting_outbox (
+                    event_id TEXT PRIMARY KEY,
+                    event_type TEXT NOT NULL,
+                    machine_id TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    payload TEXT NOT NULL
+                );
                 """
             )
+            for table, fields in {
+                "citizens": {"cloud_dirty": "INTEGER DEFAULT 0"},
+                "transactions": {"machine_id": "TEXT", "unit_value": "REAL", "balance_after": "REAL", "cloud_synced": "INTEGER DEFAULT 1"},
+                "redemptions": {"operator": "TEXT", "reference_no": "TEXT"},
+            }.items():
+                present = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+                for column, kind in fields.items():
+                    if column not in present:
+                        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
             for key, value in DEFAULT_STATE.items():
+                if not USE_MOCK_HARDWARE:
+                    value = {"bin_fill_pct": "0", "distance_cm": "0", "status": "OFFLINE"}.get(key, value)
                 conn.execute(
                     "INSERT OR IGNORE INTO machine_state (key, value) VALUES (?, ?)",
                     (key, value),
@@ -157,7 +185,7 @@ class Store:
                 (_now(),),
             )
             count = conn.execute("SELECT COUNT(*) FROM citizens").fetchone()[0]
-            if count == 0:
+            if count == 0 and SEED_DEMO_DATA:
                 self._seed(conn)
             conn.commit()
 
@@ -193,8 +221,8 @@ class Store:
                 conn.execute(
                     """INSERT INTO transactions
                        (reference_no, qcitizen_id, citizen_name, category, model_class, weight_g,
-                        payout, status, reason, created_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                         payout, status, reason, created_at, machine_id, unit_value)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         f"JV-{stamp:%Y%m%d}-{seq:03d}",
                         cid,
@@ -206,6 +234,8 @@ class Store:
                         "rejected" if rejected else "accepted",
                         "Bottle contains liquid or foreign objects." if rejected else None,
                         stamp.isoformat(),
+                        MACHINE_ID,
+                        None if rejected else payout,
                     ),
                 )
 
@@ -292,7 +322,7 @@ class Store:
 
     def add_deposit(self, qcitizen_id, citizen_name, category, weight_g, payout,
                     status="accepted", reference_no=None, model_class=None, reason=None,
-                    created_at=None):
+                    created_at=None, unit_value=None):
         stamp = created_at or _now()
         seq = reference_no or f"JV-{datetime.datetime.now():%Y%m%d}-{uuid_short()}"
         with self._lock, self._session() as conn:
@@ -307,11 +337,12 @@ class Store:
             conn.execute(
                 """INSERT INTO transactions
                    (reference_no, qcitizen_id, citizen_name, category, model_class, weight_g,
-                    payout, status, reason, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                     payout, status, reason, created_at, machine_id, unit_value)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     seq, qcitizen_id, citizen_name, category, model_class or category,
-                    float(weight_g or 0), float(payout or 0), status, reason, stamp,
+                    float(weight_g or 0), float(payout or 0), status, reason, stamp, MACHINE_ID,
+                    unit_value if unit_value is not None else (float(payout) if status == "accepted" else None),
                 ),
             )
             if status == "accepted" and payout:
@@ -330,6 +361,74 @@ class Store:
         tx["new_balance"] = round(balance, 2)
         return tx
 
+    def pending_routes(self):
+        with self._session() as conn:
+            return [dict(row) for row in conn.execute(
+                "SELECT * FROM transactions WHERE status = 'pending' ORDER BY id"
+            )]
+
+    def finalize_route(self, reference, *, accepted, reason=None):
+        """Settle a stored routing attempt once. A pending intent never credits a balance."""
+        with self._lock, self._session() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT * FROM transactions WHERE reference_no = ?", (reference,)).fetchone()
+            if row is None or row["status"] != "pending":
+                raise ValueError("Deposit not pending or already settled.")
+            payout = row["unit_value"] if accepted else 0.0
+            state = "accepted" if accepted else "rejected"
+            conn.execute(
+                "UPDATE transactions SET status=?, payout=?, reason=?, cloud_synced=? WHERE id=?",
+                (state, payout, reason, int(not accepted or USE_MOCK_HARDWARE), row["id"]),
+            )
+            if accepted:
+                conn.execute("UPDATE citizens SET balance=ROUND(balance+?, 2), cloud_dirty=? WHERE qcitizen_id=?",
+                             (payout, int(not USE_MOCK_HARDWARE), row["qcitizen_id"]))
+            balance = conn.execute("SELECT balance FROM citizens WHERE qcitizen_id=?", (row["qcitizen_id"],)).fetchone()[0]
+            conn.execute("UPDATE transactions SET balance_after=? WHERE id=?", (balance, row["id"]))
+            return {**dict(row), "status": state, "payout": payout, "new_balance": balance}
+
+    def unsynced_deposits(self, limit=10):
+        with self._session() as conn:
+            return [dict(row) for row in conn.execute(
+                "SELECT * FROM transactions WHERE status='accepted' AND cloud_synced=0 ORDER BY id LIMIT ?", (limit,)
+            )]
+
+    def mark_deposit_synced(self, reference):
+        with self._lock, self._session() as conn:
+            conn.execute("UPDATE transactions SET cloud_synced=1 WHERE reference_no=?", (reference,))
+
+    def unsynced_balances(self):
+        with self._session() as conn:
+            return [dict(row) for row in conn.execute(
+                "SELECT qcitizen_id, name, balance FROM citizens WHERE cloud_dirty=1 ORDER BY qcitizen_id LIMIT 10"
+            )]
+
+    def mark_balance_synced(self, qcitizen_id, sent_balance):
+        with self._lock, self._session() as conn:
+            conn.execute("UPDATE citizens SET cloud_dirty=0 WHERE qcitizen_id=? AND balance=?",
+                         (qcitizen_id, sent_balance))
+
+    def update_sms_status(self, status):
+        with self._lock, self._session() as conn:
+            if self._state(conn).get("alert_active") == "1":
+                self._set_state(conn, "sms_status", status)
+
+    def _queue_report(self, conn, kind, payload):
+        if not USE_MOCK_HARDWARE:
+            conn.execute("INSERT INTO reporting_outbox VALUES (?, ?, ?, ?, ?)",
+                         (uuid.uuid4().hex, kind, MACHINE_ID, _now(), json.dumps(payload)))
+
+    def unsynced_reports(self, limit=10):
+        with self._session() as conn:
+            reports = [dict(row) for row in conn.execute(
+                "SELECT * FROM reporting_outbox ORDER BY rowid LIMIT ?", (limit,)
+            )]
+            return [{**row, "payload": json.loads(row["payload"])} for row in reports]
+
+    def mark_report_synced(self, event_id):
+        with self._lock, self._session() as conn:
+            conn.execute("DELETE FROM reporting_outbox WHERE event_id=?", (event_id,))
+
     def update_telemetry(self, fsm_state=None, fill_pct=None, distance_cm=None, status=None):
         raised = False
         with self._lock, self._session() as conn:
@@ -340,26 +439,28 @@ class Store:
             if fill_pct is not None:
                 fill_pct = max(0.0, min(100.0, round(float(fill_pct), 1)))
                 self._set_state(conn, "bin_fill_pct", fill_pct)
-                self._set_state(conn, "distance_cm", round(60.0 * (1 - fill_pct / 100.0), 1))
+                self._set_state(conn, "distance_cm", distance_cm if distance_cm is not None else round(60 * (1 - fill_pct / 100), 1))
+                self._set_state(conn, "bin_last_read", _now())
                 if fill_pct >= BIN_ALERT_THRESHOLD_PERCENT:
                     self._set_state(conn, "alert_active", 1)
+                    self._set_state(conn, "collection_due", 1)
                     active = conn.execute(
                         "SELECT COUNT(*) FROM alerts WHERE kind IN ('warn','crit') AND title LIKE 'Bin%' AND cleared = 0"
                     ).fetchone()[0]
                     if active == 0:
-                        level = "crit" if fill_pct >= 95 else "warn"
-                        title = "Bin is full" if fill_pct >= 95 else "Bin fill threshold reached"
-                        message = (
-                            f"Storage bin at {fill_pct:.0f}% capacity. "
-                            "SMS dispatched to collection personnel via Semaphore."
-                        )
+                        level = "crit" if fill_pct >= BIN_STOP_PERCENT else "warn"
+                        title = "Bin is full" if fill_pct >= BIN_STOP_PERCENT else "Bin fill threshold reached"
+                        message = f"Storage bin at {fill_pct:.0f}% capacity. Collection needed."
+                        self._set_state(conn, "sms_status", "Awaiting notification")
                         conn.execute(
                             "INSERT INTO alerts (kind, title, message, created_at) VALUES (?, ?, ?, ?)",
                             (level, title, message, _now()),
                         )
+                        self._queue_report(conn, "collection_alert", {"fill_pct": fill_pct, "distance_cm": distance_cm})
                         raised = True
                 else:
                     self._set_state(conn, "alert_active", 0)
+                    self._set_state(conn, "sms_status", "Ready")
                     conn.execute(
                         "UPDATE alerts SET cleared = 1 WHERE title LIKE 'Bin%' AND cleared = 0"
                     )
@@ -374,30 +475,65 @@ class Store:
         self.update_telemetry(fill_pct=new_fill)
         return new_fill
 
-    def mark_collected(self, collector="R. Dela Peña"):
+    def mark_collected(self, collector="R. Dela Peña", *, verified=False):
         stamp = _now()
         with self._lock, self._session() as conn:
-            fill = float(self._state(conn).get("bin_fill_pct", "0"))
-            weight = round(max(0.1, 60.0 * fill / 100.0 * 0.014), 1)
+            state = self._state(conn)
+            fill = float(state.get("bin_fill_pct", "0"))
+            if verified:
+                if state.get("status") != "ONLINE":
+                    raise ValueError("The kiosk must be online with a working bin sensor.")
+                last_read = state.get("bin_last_read")
+                if not last_read or (datetime.datetime.now() - datetime.datetime.fromisoformat(last_read)).total_seconds() > 15:
+                    raise ValueError("Wait for a fresh bin sensor reading before logging collection.")
+                if state.get("collection_due") != "1" or fill > COLLECTION_EMPTY_PERCENT:
+                    raise ValueError("Collection requires a due alert and a sensor-confirmed empty bin.")
+            weight = None if verified else round(max(0.1, 60.0 * fill / 100.0 * 0.014), 1)
             log_id = f"CL-{datetime.datetime.now():%Y%m%d}-{uuid_short()}"
             conn.execute(
                 """INSERT INTO collections (log_id, collector, volume_l, weight_kg, status, created_at)
                    VALUES (?, ?, ?, ?, 'completed', ?)""",
-                (log_id, collector, 60.0, weight, stamp),
+                (log_id, collector, None if verified else 60.0, weight, stamp),
             )
-            self._set_state(conn, "bin_fill_pct", "8.0")
-            self._set_state(conn, "distance_cm", "55.2")
+            if not verified:
+                self._set_state(conn, "bin_fill_pct", "8.0")
+                self._set_state(conn, "distance_cm", "55.2")
             self._set_state(conn, "alert_active", "0")
+            self._set_state(conn, "collection_due", "0")
+            self._set_state(conn, "sms_status", "Ready")
             self._set_state(conn, "last_update", stamp)
             conn.execute("UPDATE alerts SET cleared = 1 WHERE title LIKE 'Bin%' AND cleared = 0")
             conn.execute(
                 "INSERT INTO alerts (kind, title, message, created_at) VALUES ('ok', ?, ?, ?)",
                 ("Bin emptied & alert cleared",
-                 "Collection logged. Dashboard badge reset, kiosk status back to Ready.", stamp),
+                 "Collection logged after the bin was emptied.", stamp),
             )
-            conn.commit()
             row = conn.execute("SELECT * FROM collections WHERE log_id = ?", (log_id,)).fetchone()
+            self._queue_report(conn, "collection", dict(row))
             return dict(row)
+
+    def redeem_at_counter(self, qcitizen_id, amount, minimum, operator):
+        if not all(v.is_finite() and v > 0 and v == v.quantize(Decimal("0.01")) for v in (amount, minimum)):
+            raise ValueError("Use positive peso amounts with at most two decimal places.")
+        if not operator.strip():
+            raise ValueError("An operator name is required.")
+        with self._lock, self._session() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT balance FROM citizens WHERE qcitizen_id=?", (qcitizen_id,)).fetchone()
+            if row is None:
+                raise ValueError("Citizen not found.")
+            balance = Decimal(str(row["balance"]))
+            if balance < minimum or amount > balance:
+                raise ValueError("Balance is below the approved threshold or the requested amount.")
+            reference = f"RD-{datetime.datetime.now():%Y%m%d}-{uuid_short()}"
+            conn.execute("UPDATE citizens SET balance=?, cloud_dirty=? WHERE qcitizen_id=?",
+                         (float(balance - amount), int(not USE_MOCK_HARDWARE), qcitizen_id))
+            conn.execute("""INSERT INTO redemptions(qcitizen_id,reward_id,reward_title,cost,created_at,operator,reference_no)
+                          VALUES(?,'counter','at the redemption counter',?,?,?,?)""",
+                         (qcitizen_id, float(amount), _now(), operator.strip(), reference))
+            self._queue_report(conn, "redemption", {"reference_no": reference, "qcitizen_id": qcitizen_id,
+                                                    "amount": float(amount), "operator": operator.strip()})
+            return reference, balance - amount
 
     def redeem(self, qcitizen_id, reward_id):
         reward = next((r for r in REWARDS if r["id"] == reward_id), None)
@@ -497,13 +633,16 @@ class Store:
             active_citizens = conn.execute("SELECT COUNT(*) FROM citizens").fetchone()[0]
             fill = float(state.get("bin_fill_pct", "0"))
             machine = {
-                "id": "JV-KIOSK-01",
+                "id": MACHINE_ID,
                 "status": state.get("status", "ONLINE"),
                 "fsm_state": state.get("fsm_state", "IDLE"),
                 "bin_fill_pct": fill,
                 "distance_cm": float(state.get("distance_cm", "0")),
                 "capacity_l": 60,
                 "alert_active": bool(int(state.get("alert_active", "0"))),
+                "sms_status": state.get("sms_status", "Ready"),
+                "collection_due": state.get("collection_due") == "1",
+                "bin_last_read": state.get("bin_last_read", ""),
                 "allow_demo": DEMO_ACTIONS_ENABLED,
                 "last_update": state.get("last_update", ""),
             }
@@ -556,7 +695,7 @@ class Store:
 
             history = [
                 dict(r) for r in conn.execute(
-                    """SELECT * FROM transactions WHERE qcitizen_id = ?
+                    """SELECT * FROM transactions WHERE qcitizen_id = ? AND status != 'pending'
                        ORDER BY id DESC LIMIT 50""",
                     (qcitizen_id,),
                 )
@@ -621,7 +760,6 @@ class Store:
                 "citizen": {
                     "qcitizen_id": citizen["qcitizen_id"],
                     "name": citizen["name"],
-                    "contact": citizen["contact"],
                     "balance": round(citizen["balance"], 2),
                     "member_since": citizen["member_since"],
                 },
@@ -650,7 +788,7 @@ class Store:
                     "rank_total": len(rank_ids),
                 },
                 "kiosk": {
-                    "id": "JV-KIOSK-01",
+                    "id": MACHINE_ID,
                     "location": "MATA Compound, Brgy. Culiat, QC",
                     "fill_pct": float(machine_state.get("bin_fill_pct", "0")),
                     "status": "Accepting bottles" if float(machine_state.get("bin_fill_pct", "0")) < 95 else "Paused — bin full",

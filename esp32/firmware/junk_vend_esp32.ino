@@ -1,242 +1,189 @@
-// =============================================================================
-// junk_vend_esp32.ino — JunkVend ESP32 Hardware Sub-Controller Firmware
-// =============================================================================
-// This runs on the ESP32 NodeMCU and manages all low-level hardware:
-//   - Load Cell (HX711) weight reading
-//   - IR Sensor (E18-D80NK) bottle presence detection
-//   - Ultrasonic Sensor (JSN-SR04T) bin fill level
-//   - Servo Motor (MG996R) diverter gate control
-//
-// It communicates with the Raspberry Pi 5 via UART (USB Serial at 115200 baud).
-// Commands from RPi → ESP32 are JSON strings.
-// Events from ESP32 → RPi are JSON strings.
-//
-// Required Libraries (install via Arduino Library Manager):
-//   - HX711 by Bogdan Necula (search "HX711 Arduino Library")
-//   - ESP32Servo by Kevin Harrington
-// =============================================================================
-
+// JunkVend ESP32 - newline-delimited JSON/USB serial, 115200 baud.
+// Libraries: ArduinoJson, HX711 (Bogdan Necula), ESP32Servo.
 #include <Arduino.h>
-#include <ArduinoJson.h>   // Install: Arduino Library Manager → "ArduinoJson"
-#include "HX711.h"         // Install: Arduino Library Manager → "HX711 Arduino Library"
-#include <ESP32Servo.h>    // Install: Arduino Library Manager → "ESP32Servo"
+#include <ArduinoJson.h>
+#include <HX711.h>
+#include <ESP32Servo.h>
+#include <math.h>
 
-// ─────────────────────────────────────────────
-// PIN DEFINITIONS
-// ─────────────────────────────────────────────
-#define LOADCELL_DOUT_PIN   4     // HX711 Data Out
-#define LOADCELL_CLK_PIN    5     // HX711 Clock
-#define IR_SENSOR_PIN       14    // E18-D80NK — LOW when object detected
-#define ULTRASONIC_TRIG_PIN 25    // JSN-SR04T Trigger
-#define ULTRASONIC_ECHO_PIN 26    // JSN-SR04T Echo
-#define SERVO_PIN           18    // MG996R Diverter Gate Servo
+constexpr int HX_DOUT = 4, HX_CLK = 5, IR_PIN = 14;
+constexpr int TRIG_PIN = 25, ECHO_PIN = 26, SERVO_PIN = 18;
+constexpr int SERVO_NEUTRAL = 90, SERVO_ACCEPT = 135, SERVO_REJECT = 45;
 
-// ─────────────────────────────────────────────
-// HARDWARE OBJECTS
-// ─────────────────────────────────────────────
-HX711  scale;
-Servo  diverterServo;
+// Fill in the measured signed counts/gram before live use (see README).
+constexpr float COUNTS_PER_GRAM = 0.0f;
+// Verify this optional L298N wiring and mechanical travel before enabling.
+constexpr bool FEEDER_ENABLED = false;
+constexpr int FEED_ENABLE = 27, FEED_IN1 = 32, FEED_IN2 = 33;
 
-// ─────────────────────────────────────────────
-// CALIBRATION
-// Adjust CALIBRATION_FACTOR by:
-//   1. Place a known weight (e.g., 100g coin roll).
-//   2. Read the raw value and divide by actual weight.
-// ─────────────────────────────────────────────
-const float CALIBRATION_FACTOR = 420.0;   // Tune this for your specific load cell
+HX711 scale;
+Servo gate;
+bool tared = false;
 
-// Servo angles for diverter gate positions
-const int SERVO_NEUTRAL = 90;   // Closed / Ready
-const int SERVO_ACCEPT  = 135;  // Route to storage bin (+45° from neutral)
-const int SERVO_REJECT  = 45;   // Return to user   (-45° from neutral)
-
-// ─────────────────────────────────────────────
-// SETUP
-// ─────────────────────────────────────────────
-void setup() {
-  Serial.begin(115200);
-  delay(500);
-
-  // Load Cell
-  scale.begin(LOADCELL_DOUT_PIN, LOADCELL_CLK_PIN);
-  scale.set_scale(CALIBRATION_FACTOR);
-  scale.tare();   // Zero the scale at startup
-  Serial.println("{\"event\":\"STARTUP\",\"msg\":\"HX711 initialized and tared\"}");
-
-  // IR Sensor
-  pinMode(IR_SENSOR_PIN, INPUT);
-
-  // Ultrasonic Sensor
-  pinMode(ULTRASONIC_TRIG_PIN, OUTPUT);
-  pinMode(ULTRASONIC_ECHO_PIN, INPUT);
-
-  // Servo Motor
-  diverterServo.attach(SERVO_PIN);
-  diverterServo.write(SERVO_NEUTRAL);
-  delay(500);
-
-  sendEvent("READY", "ESP32 initialized. Awaiting commands from RPi.");
+bool cradleOccupied() {
+  return digitalRead(IR_PIN) == LOW;
 }
 
-// ─────────────────────────────────────────────
-// MAIN LOOP
-// ─────────────────────────────────────────────
-void loop() {
-  // ── Check for incoming serial commands from Raspberry Pi ──
-  if (Serial.available()) {
-    String raw = Serial.readStringUntil('\n');
-    raw.trim();
-    handleCommand(raw);
+bool averageRaw(long &raw) {
+  int64_t total = 0;
+  for (int i = 0; i < 5; ++i) {
+    if (!scale.wait_ready_timeout(250)) return false;
+    total += scale.read();
   }
-
-  // ── Periodic IR Bottle Presence Polling (every 200ms) ──
-  static unsigned long lastIRCheck = 0;
-  if (millis() - lastIRCheck > 200) {
-    lastIRCheck = millis();
-    bool bottlePresent = (digitalRead(IR_SENSOR_PIN) == LOW);
-    if (bottlePresent) {
-      // Only report on state change to avoid spamming RPi
-      static bool lastState = false;
-      if (!lastState) {
-        StaticJsonDocument<128> doc;
-        doc["event"] = "BOTTLE_IN_CRADLE";
-        doc["present"] = true;
-        serializeJson(doc, Serial);
-        Serial.println();
-        lastState = true;
-      }
-    } else {
-      static bool lastState = false;
-      if (lastState) {
-        sendEvent("BOTTLE_REMOVED", "Cradle is empty");
-        lastState = false;
-      }
-    }
-  }
-
-  // ── Periodic Ultrasonic Bin Level (every 5 seconds) ──
-  static unsigned long lastUltraCheck = 0;
-  if (millis() - lastUltraCheck > 5000) {
-    lastUltraCheck = millis();
-    float distance = readUltrasonicCm();
-    StaticJsonDocument<128> doc;
-    doc["event"]       = "BIN_LEVEL";
-    doc["distance_cm"] = distance;
-    serializeJson(doc, Serial);
-    Serial.println();
-  }
+  raw = total / 5;
+  return true;
 }
 
-// ─────────────────────────────────────────────
-// COMMAND HANDLER
-// Receives JSON from Raspberry Pi and dispatches actions.
-// ─────────────────────────────────────────────
-void handleCommand(String raw) {
-  StaticJsonDocument<256> doc;
-  DeserializationError err = deserializeJson(doc, raw);
-
-  if (err) {
-    sendError("JSON parse error: " + String(err.c_str()));
-    return;
-  }
-
-  String cmd = doc["cmd"].as<String>();
-
-  // ── TARE_LOADCELL: Zero the scale ──
-  if (cmd == "TARE_LOADCELL") {
-    scale.tare();
-    sendEvent("TARE_COMPLETE", "Load cell tared");
-  }
-
-  // ── READ_WEIGHT: Measure and report bottle weight ──
-  else if (cmd == "READ_WEIGHT") {
-    delay(400);  // Wait for vibration to settle
-    float weight = 0.0;
-    int samples = 8;
-    for (int i = 0; i < samples; i++) {
-      weight += scale.get_units();
-      delay(50);
-    }
-    weight = weight / samples;
-    weight = max(0.0f, weight);  // Clamp negatives to zero
-
-    StaticJsonDocument<128> doc_out;
-    doc_out["event"]    = "WEIGHT_READING";
-    doc_out["weight_g"] = weight;
-    serializeJson(doc_out, Serial);
-    Serial.println();
-  }
-
-  // ── SORT ACCEPT: Route bottle to storage bin ──
-  else if (cmd == "SORT" && String(doc["action"].as<String>()) == "ACCEPT") {
-    diverterServo.write(SERVO_ACCEPT);
-    delay(1000);
-    diverterServo.write(SERVO_NEUTRAL);
-    sendEvent("SORT_DONE", "Bottle routed to ACCEPT");
-  }
-
-  // ── SORT REJECT: Return bottle to user ──
-  else if (cmd == "SORT" && String(doc["action"].as<String>()) == "REJECT") {
-    diverterServo.write(SERVO_REJECT);
-    delay(1000);
-    diverterServo.write(SERVO_NEUTRAL);
-    sendEvent("SORT_DONE", "Bottle routed to REJECT");
-  }
-
-  // ── READ_ULTRASONIC: Read bin fill level on demand ──
-  else if (cmd == "READ_ULTRASONIC") {
-    float distance = readUltrasonicCm();
-    StaticJsonDocument<128> doc_out;
-    doc_out["event"]       = "BIN_LEVEL";
-    doc_out["distance_cm"] = distance;
-    serializeJson(doc_out, Serial);
-    Serial.println();
-  }
-
-  // ── Unknown command ──
-  else {
-    sendError("Unknown command: " + cmd);
-  }
-}
-
-// ─────────────────────────────────────────────
-// UTILITY FUNCTIONS
-// ─────────────────────────────────────────────
-
-float readUltrasonicCm() {
-  // Send 10μs trigger pulse
-  digitalWrite(ULTRASONIC_TRIG_PIN, LOW);
+bool readEcho(float &cm) {
+  digitalWrite(TRIG_PIN, LOW);
   delayMicroseconds(2);
-  digitalWrite(ULTRASONIC_TRIG_PIN, HIGH);
+  digitalWrite(TRIG_PIN, HIGH);
   delayMicroseconds(10);
-  digitalWrite(ULTRASONIC_TRIG_PIN, LOW);
-
-  // Measure echo duration (timeout after 30ms = ~5m range max)
-  long duration = pulseIn(ULTRASONIC_ECHO_PIN, HIGH, 30000);
-  float distance = (duration * 0.034) / 2.0;
-
-  // Apply simple moving average (crude noise filter)
-  static float readings[5] = {30, 30, 30, 30, 30};
-  static int idx = 0;
-  readings[idx % 5] = distance;
-  idx++;
-  float avg = 0;
-  for (int i = 0; i < 5; i++) avg += readings[i];
-  return avg / 5.0;
+  digitalWrite(TRIG_PIN, LOW);
+  unsigned long duration = pulseIn(ECHO_PIN, HIGH, 30000);
+  if (!duration) return false;
+  cm = duration * 0.01715f;
+  return true;
 }
 
-void sendEvent(String event, String msg) {
-  StaticJsonDocument<256> doc;
-  doc["event"] = event;
-  doc["msg"]   = msg;
-  serializeJson(doc, Serial);
+bool distanceCm(float &cm) {
+  float a, b, c;
+  if (!readEcho(a)) return false;
+  delay(65);
+  if (!readEcho(b)) return false;
+  delay(65);
+  if (!readEcho(c)) return false;
+  cm = a + b + c - min(a, min(b, c)) - max(a, max(b, c));
+  return true;
+}
+
+void handleCommand(const char *line) {
+  JsonDocument request;
+  if (deserializeJson(request, line)) return;
+  const char *id = request["id"] | "";
+  if (!*id) return;
+  String command(request["cmd"] | "");
+  JsonDocument reply;
+  reply["id"] = id;
+  const char *error = nullptr;
+
+  if (command == "PING") {
+    reply["event"] = "PONG";
+    reply["protocol"] = 1;
+    reply["calibrated"] = COUNTS_PER_GRAM != 0.0f;
+    reply["feeder"] = FEEDER_ENABLED;
+  } else if (command == "READ_IR") {
+    reply["event"] = "IR_STATE";
+    reply["present"] = cradleOccupied();
+  } else if (command == "READ_RAW" || command == "TARE_LOADCELL" || command == "READ_WEIGHT") {
+    long raw = 0;
+    if (command == "TARE_LOADCELL" && cradleOccupied()) {
+      error = "Clear the cradle before taring";
+    } else if (command == "READ_WEIGHT" && (!tared || COUNTS_PER_GRAM == 0.0f)) {
+      error = "Scale must be calibrated and tared first";
+    } else if (command == "READ_WEIGHT" && !cradleOccupied()) {
+      error = "Cradle is empty";
+    } else if (!averageRaw(raw)) {
+      error = "HX711 not ready";
+    } else if (command == "READ_RAW") {
+      reply["event"] = "RAW_READING";
+      reply["counts"] = raw;
+    } else if (command == "TARE_LOADCELL") {
+      if (cradleOccupied()) {
+        error = "Cradle became occupied during tare";
+      } else {
+        scale.set_offset(raw);
+        tared = true;
+        reply["event"] = "TARE_COMPLETE";
+      }
+    } else if (!cradleOccupied()) {
+      error = "Bottle moved during weighing";
+    } else {
+      reply["event"] = "WEIGHT_READING";
+      reply["weight_g"] = (raw - scale.get_offset()) / COUNTS_PER_GRAM;
+    }
+  } else if (command == "READ_ULTRASONIC") {
+    float cm = 0;
+    if (!distanceCm(cm)) {
+      error = "Ultrasonic echo timed out";
+    } else {
+      reply["event"] = "BIN_LEVEL";
+      reply["distance_cm"] = cm;
+    }
+  } else if (command == "SORT") {
+    String action(request["action"] | "");
+    if (action != "ACCEPT" && action != "REJECT") {
+      error = "Invalid sort direction";
+    } else if (!cradleOccupied()) {
+      error = "No bottle in cradle";
+    } else if (!gate.attached()) {
+      error = "Servo is not attached";
+    } else {
+      gate.write(action == "ACCEPT" ? SERVO_ACCEPT : SERVO_REJECT);
+      delay(1000);
+      gate.write(SERVO_NEUTRAL);
+      reply["event"] = "SORT_DONE";
+    }
+  } else if (command == "FEED") {
+    int duration = request["duration_ms"] | 0;
+    if (!FEEDER_ENABLED || !tared || duration < 100 || duration > 1500) {
+      error = "Feeder disabled, scale not tared, or pulse out of range";
+    } else if (cradleOccupied()) {
+      error = "Feeder interlock: cradle occupied";
+    } else {
+      const unsigned long started = millis();
+      digitalWrite(FEED_ENABLE, HIGH);
+      while (millis() - started < (unsigned long)duration && !cradleOccupied()) delay(5);
+      digitalWrite(FEED_ENABLE, LOW);
+      reply["event"] = "FEED_DONE";
+      reply["present"] = cradleOccupied();
+    }
+  } else {
+    error = "Unknown command";
+  }
+
+  if (error) {
+    reply["event"] = "ERROR";
+    reply["msg"] = error;
+  }
+  serializeJson(reply, Serial);
   Serial.println();
 }
 
-void sendError(String msg) {
-  StaticJsonDocument<256> doc;
-  doc["event"] = "ERROR";
-  doc["msg"]   = msg;
-  serializeJson(doc, Serial);
-  Serial.println();
+void setup() {
+  if (FEEDER_ENABLED) {
+    digitalWrite(FEED_ENABLE, LOW);
+    pinMode(FEED_ENABLE, OUTPUT);
+    pinMode(FEED_IN1, OUTPUT);
+    pinMode(FEED_IN2, OUTPUT);
+    digitalWrite(FEED_IN1, HIGH);
+    digitalWrite(FEED_IN2, LOW);
+  }
+  Serial.begin(115200);
+  scale.begin(HX_DOUT, HX_CLK);
+  pinMode(IR_PIN, INPUT);
+  pinMode(TRIG_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+  gate.attach(SERVO_PIN);
+  gate.write(SERVO_NEUTRAL);
+}
+
+void loop() {
+  static char line[256];
+  static size_t used = 0;
+  static bool discard = false;
+  while (Serial.available()) {
+    const char ch = Serial.read();
+    if (ch == '\n') {
+      if (!discard && used) {
+        line[used] = '\0';
+        handleCommand(line);
+      }
+      used = 0;
+      discard = false;
+    } else if (ch != '\r' && !discard) {
+      if (used < sizeof(line) - 1) line[used++] = ch;
+      else discard = true;
+    }
+  }
 }

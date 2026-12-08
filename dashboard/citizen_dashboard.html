@@ -629,6 +629,11 @@ function renderActivity() {
 }
 
 function renderRewards() {
+  if (!state.allowDemoRewards) {
+    document.getElementById("rewardsGrid").textContent =
+      "Bring your QCitizen ID to the designated redemption counter. Authorized staff will verify your account and balance.";
+    return;
+  }
   document.getElementById("rewardsGrid").innerHTML = (state.rewards || REWARDS).map(r => {
     const done = state.redeemed.has(r.id);
     const afford = state.balance >= r.cost;
@@ -728,6 +733,8 @@ function hydrate(snap) {
     return { ...local, ...r };
   });
   state.redeemed = new Set(snap.rewards.filter(r => r.redeemed).map(r => r.id));
+  state.allowDemoRewards = snap.allow_demo_rewards;
+  document.getElementById("qrBtn").hidden = !state.allowDemoRewards;
   state.points = lv.points;
   state.levelIndex = lv.index || 1;
   state.levelName = lv.name;

@@ -268,7 +268,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
     </div>
     <div class="top-right">
       <div class="pill" id="connPill"><span class="dot live" id="connDot"></span> <span id="connText">Connecting...</span></div>
-      <div class="pill"><span class="dot"></span> Kiosk Online</div>
+      <div class="pill"><span class="dot"></span> <span id="machineStatus">Checking kiosk</span></div>
       <div class="pill clock" id="clock">--</div>
     </div>
   </header>
@@ -279,7 +279,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
     </div>
     <div>
       <strong id="alertTitle">Bin fill level alert</strong>
-      <span id="alertText">Fill level reached the 85% threshold. Automated SMS dispatched to collection personnel via Semaphore.</span>
+      <span id="alertText">Check the notification status before dispatching collection.</span>
     </div>
     <div class="spacer"></div>
     <button class="btn" id="bannerCollect">Mark as Collected</button>
@@ -533,7 +533,7 @@ const state = {
     { kind: "ok", title: "Offline cache synced", text: "3 queued SQLite transactions uploaded to Supabase.", time: "34 min ago" },
     { kind: "ok", title: "AI model healthy", text: "best.onnx loaded &middot; 5 classes &middot; 85% threshold.", time: "1 h ago" }
   ],
-  smsSent: false
+  alertActive: false
 };
 
 const fmt = (n) => "₱" + n.toFixed(2);
@@ -580,9 +580,9 @@ function renderGauge() {
   arc.style.strokeDashoffset = circumference * (1 - pct / 100);
   arc.style.transition = "stroke-dashoffset .5s ease, stroke .3s ease";
   document.getElementById("gaugePct").textContent = Math.round(pct) + "%";
-  document.getElementById("gaugeDistance").textContent = Math.max(8, Math.round(160 - pct * 1.4)) + " cm";
+  document.getElementById("gaugeDistance").textContent = state.distanceCm == null ? "Unavailable" : state.distanceCm.toFixed(1) + " cm";
   document.getElementById("gaugeVolume").textContent = (60 * pct / 100).toFixed(1) + " / 60 L";
-  document.getElementById("gaugeSms").textContent = state.smsSent ? "Semaphore \u00b7 SMS Sent" : "Semaphore \u00b7 Ready";
+  document.getElementById("gaugeSms").textContent = state.smsStatus;
 
   const tag = document.getElementById("fillTag");
   if (pct >= 95) { tag.className = "tag crit"; tag.textContent = "Critical \u00b7 Full"; }
@@ -590,18 +590,18 @@ function renderGauge() {
   else { tag.className = "tag ok"; tag.textContent = "Normal"; }
 
   const banner = document.getElementById("alertBanner");
-  if (state.smsSent) {
+  if (state.alertActive || state.collectionDue) {
     banner.classList.add("show");
     banner.classList.toggle("critical", pct >= 95);
     document.getElementById("alertTitle").textContent = pct >= 95
       ? "Bin full \u2014 immediate collection required"
-      : "Bin fill level reached 85% threshold";
+      : state.alertActive ? "Bin fill level reached 85% threshold" : "Collection ready to log";
     document.getElementById("alertText").textContent =
-      "Automated SMS dispatched to R. Dela Pe\u00f1a (0917 \u2022\u2022\u2022 4567) via Semaphore. Dashboard badge is active until the bin is emptied.";
+      state.alertActive ? "Storage needs collection. Notification: " + state.smsStatus : "Confirm that the bin has been physically emptied before logging collection.";
   } else {
     banner.classList.remove("show", "critical");
   }
-  document.getElementById("navAlertBadge").textContent = state.smsSent ? "1" : "0";
+  document.getElementById("navAlertBadge").textContent = state.alertActive || state.collectionDue ? "1" : "0";
 }
 
 function renderWeekly() {
@@ -629,13 +629,14 @@ function renderWeekly() {
 function renderTransactions() {
   document.getElementById("txBody").innerHTML = state.transactions.map(t => {
     const c = CATEGORIES[t.cat] || { label: (t.cat || "unknown").replace("_", " ") };
+    const status = {accepted: "Accepted", rejected: "Rejected", pending: "Needs routing review"};
     return "<tr>" +
       '<td class="mono">' + esc(t.ref) + "</td>" +
       '<td><div class="citizen"><div class="avatar">' + initials(t.citizen) + "</div>" + esc(t.citizen) + "</div></td>" +
-      "<td>" + c.label + "</td>" +
+      "<td>" + esc(c.label) + "</td>" +
       '<td class="num">' + t.weight.toFixed(1) + " g</td>" +
       '<td class="num">' + fmt(t.payout) + "</td>" +
-      '<td><span class="status ' + t.status + '">' + (t.status === "accepted" ? "Accepted" : "Rejected") + "</span></td>" +
+      '<td><span class="status ' + (status[t.status] ? t.status : "pending") + '">' + (status[t.status] || "Unknown") + "</span></td>" +
       '<td class="mono">' + t.time + "</td>" +
       "</tr>";
   }).join("");
@@ -651,7 +652,7 @@ function renderAlerts() {
   document.getElementById("alertsList").innerHTML = state.alerts.map(a =>
     '<div class="alert-item">' +
       '<div class="bullet ' + a.kind + '"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + icons[a.kind] + "</svg></div>" +
-      '<div class="txt"><strong>' + a.title + "</strong><span>" + a.text + "</span><span>" + a.time + "</span></div>" +
+      '<div class="txt"><strong>' + esc(a.title) + "</strong><span>" + esc(a.text) + "</span><span>" + a.time + "</span></div>" +
     "</div>"
   ).join("");
 }
@@ -661,7 +662,7 @@ function renderCollections() {
     "<tr>" +
       '<td class="mono">' + c.id + "</td>" +
       "<td>" + c.date + "</td>" +
-      "<td>" + c.collector + "</td>" +
+      "<td>" + esc(c.collector) + "</td>" +
       '<td class="num">' + c.volume + "</td>" +
       '<td class="num">' + c.weight + "</td>" +
       '<td><span class="status ' + c.status + '">' + (c.status === "completed" ? "Completed" : "Pending") + "</span></td>" +
@@ -810,8 +811,8 @@ function hydrate(snap) {
     id: c.log_id,
     date: shortDate(c.created_at),
     collector: c.collector,
-    volume: c.volume_l + " L",
-    weight: c.weight_kg.toFixed(1) + " kg",
+    volume: c.volume_l == null ? "Not measured" : c.volume_l + " L",
+    weight: c.weight_kg == null ? "Not weighed" : c.weight_kg.toFixed(1) + " kg",
     status: c.status
   }));
   state.alerts = snap.alerts.map(a => ({
@@ -823,11 +824,16 @@ function hydrate(snap) {
   if (!state.alerts.length) {
     state.alerts = [{ kind: "ok", title: "No active alerts", text: "All systems normal.", time: "now" }];
   }
-  state.smsSent = m.alert_active;
+  state.alertActive = m.alert_active;
+  state.collectionDue = m.collection_due;
+  state.smsStatus = m.sms_status;
+  state.mockMode = m.mock_mode;
+  state.distanceCm = m.mock_mode || m.bin_last_read ? m.distance_cm : null;
 
   document.getElementById("allTimeWeight").textContent = k.all_time_weight_kg.toFixed(2) + " kg";
   document.getElementById("allTimeIncentives").textContent = fmt(k.all_time_incentives);
   document.getElementById("sideState").textContent = m.fsm_state;
+  document.getElementById("machineStatus").textContent = "Kiosk: " + m.status.toLowerCase();
   document.getElementById("kpiBottlesTrend").textContent = "+" + k.bottles_today;
 
   const demoOff = !m.allow_demo;
@@ -864,8 +870,16 @@ async function addTransaction() {
 
 async function markCollected() {
   try {
-    await api("/api/collections", { method: "POST", body: {} });
-    toast("Collection logged. Bin reset.");
+    let options = { method: "POST", body: {} };
+    if (state.mockMode === false) {
+      const collector = prompt("Name of the authorized collector:");
+      if (!collector?.trim()) return;
+      const token = prompt("Collection operator token:");
+      if (!token) return;
+      options = {method: "POST", body: {collector}, headers: {"Content-Type": "application/json", "X-Admin-Token": token}};
+    }
+    await api("/api/collections", options);
+    toast("Collection logged.");
     await refresh();
   } catch (err) {
     toast(err.message, "err");
