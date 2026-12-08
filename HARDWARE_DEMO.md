@@ -51,8 +51,11 @@ before recording deposits (`Asia/Manila`).
 1. Prepare the detector weights before going offline. Run the webcam test
    once to download `yolov8n.pt`, then copy it into `rpi/ai/models/` on the Pi
    beside the tracked `best.onnx`. Alternatively set `JUNKVEND_BOTTLE_DETECTOR`
-   to the local detector file. Test the presentation bottles in the actual
-   chamber lighting; the models and weight limits do not prove PET material.
+   to the local detector file. Train and copy `pet_acceptance.onnx` to the Pi
+   following [PET_MODEL.md](PET_MODEL.md), or set `JUNKVEND_PET_MODEL` to the
+   trained model’s path. Real deposits require that model. Test the presentation
+   bottles in the actual chamber lighting; visual profiles and weight limits
+   do not prove PET material.
 2. Use the same terminal environment for operator commands and the controller.
    Replace these example device paths and distances with your measured values.
 

@@ -32,3 +32,8 @@ Thumbs.db
 
 # Downloaded webcam detector weights
 /rpi/ai/models/yolov8n.pt
+/rpi/ai/models/pet_acceptance.onnx
+/rpi/ai/models/yolov8n-cls.pt
+/runs/
+/pet_dataset/
+/public_datasets/

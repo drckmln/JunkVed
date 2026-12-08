@@ -44,7 +44,8 @@ function render(view) {
   document.getElementById('bin').textContent = view.fill_pct === null ? 'Storage unavailable' :
     `Storage: ${Math.round(view.fill_pct)}%${view.collection_needed ? ' • Collection needed' : ''}`;
   const metrics = {
-    'Category':categories[d.category], 'Weight':Number.isFinite(d.weight_g) ? d.weight_g.toFixed(1) + ' g' : null,
+    'Category':categories[d.category], 'Profile size':d.volume_ml ? `${d.volume_ml} mL` : null,
+    'Shape':d.shape, 'Weight':Number.isFinite(d.weight_g) ? d.weight_g.toFixed(1) + ' g' : null,
     'Fixed value':Number.isFinite(d.unit_value) ? fmt(d.unit_value) : null,
     'Earned':Number.isFinite(d.credited_amount) ? fmt(d.credited_amount) : null,
     'Balance':Number.isFinite(d.new_balance ?? d.balance) ? fmt(d.new_balance ?? d.balance) : null, 'Reference':d.reference_no,

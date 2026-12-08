@@ -123,6 +123,33 @@ class PrototypeTests(unittest.TestCase):
         self.assertEqual(m.state, "REJECTED")
         self.assertEqual(self.store.get_citizen("DEMO-QC-01")["balance"], 10)
 
+    def test_size_guess_does_not_authorize_hardware_deposit(self):
+        m = self.machine()
+        m.state = self.fsm.State.CLASSIFYING
+        m.hw.capture_and_classify.return_value = {"class_name": "pet_medium", "raw_class": "pb_500ml", "confidence": .99}
+        with patch.object(self.fsm, "data_store", self.store), patch.object(self.fsm.time, "sleep"):
+            m._step()
+            self.assertEqual(m.state, "REJECTED")
+            m._step()
+        m.hw.reject_bottle.assert_called_once()
+        m.hw.accept_bottle.assert_not_called()
+        self.assertEqual(self.store.get_citizen("DEMO-QC-01")["balance"], 10)
+
+    def test_matching_pet_profile_flows_through_weighing_and_ledger(self):
+        m = self.machine()
+        m.state = self.fsm.State.CLASSIFYING
+        m.hw.capture_and_classify.return_value = {"class_name": "pet_medium", "raw_class": "pet_500ml_round",
+                                                 "volume_ml": 500, "shape": "round", "confidence": .95, "eligible": True}
+        m.hw.read_weight.return_value = 22.0
+        m.hw.validate_weight.return_value = True
+        with patch.object(self.fsm, "data_store", self.store):
+            for state in ("WEIGHING", "PROCESSING", "PRINTING"):
+                m._step()
+                self.assertEqual(m.state, state)
+        tx, = self.store.snapshot()["transactions"]
+        self.assertEqual((tx["status"], tx["model_class"], tx["payout"]), ("accepted", "pet_500ml_round", 1))
+        m.hw.validate_weight.assert_called_once_with("pet_medium", 22.0)
+
     def test_real_collection_checks_operator_token_and_fresh_empty_reading(self):
         from fastapi.testclient import TestClient
         self.store.update_telemetry(fill_pct=91, distance_cm=28)

@@ -50,6 +50,8 @@ MACHINE_ID = os.getenv("JUNKVEND_MACHINE_ID", "JV-KIOSK-01")
 # AI CLASSIFIER CONFIG
 # ─────────────────────────────────────────────
 MODEL_PATH = os.path.join(_BASE_DIR, "ai", "models", "best.onnx")
+DEFAULT_PET_MODEL_PATH = os.path.join(_BASE_DIR, "ai", "models", "pet_acceptance.onnx")
+PET_MODEL_PATH = os.getenv("JUNKVEND_PET_MODEL", DEFAULT_PET_MODEL_PATH)
 MODEL_INPUT_SIZE = 224                 # Must match imgsz used during ONNX export
 CONFIDENCE_THRESHOLD = 0.85            # Minimum confidence to accept (85%)
 CONSECUTIVE_FRAMES_REQUIRED = 3        # Must classify same result N times in a row

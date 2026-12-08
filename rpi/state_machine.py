@@ -258,38 +258,32 @@ class JunkVendMachine:
 
         class_name   = result["class_name"]
         confidence   = result["confidence"]
+        self.ctx["model_class"] = result.get("raw_class", class_name)
 
         # Reject non-PET items
-        if class_name == "non_pet":
-            self.ctx["reject_reason"] = "Object is not a recyclable PET plastic bottle."
-            self.ctx["model_class"] = class_name
-            print(f"[CLASSIFYING] ? Rejected: non-PET object detected ({confidence*100:.1f}%)")
-            self._record_rejection("non_pet", 0.0, self.ctx["reject_reason"])
-            self._transition(State.REJECTED)
-            return
-
-        # Reject if confidence is too low (unsure what it is)
-        if class_name not in PAYOUT_RATES or not math.isfinite(confidence) or confidence < CONFIDENCE_THRESHOLD:
-            self.ctx["reject_reason"] = "Could not identify the bottle. Please try again."
-            self.ctx["model_class"] = class_name
-            print(f"[CLASSIFYING] ? Low confidence or empty cradle ({confidence*100:.1f}%)")
+        if (class_name not in PAYOUT_RATES or not math.isfinite(confidence)
+                or confidence < CONFIDENCE_THRESHOLD or (not self.mock and result.get("eligible") is not True)):
+            reason = result.get("reason") or "Could not identify an eligible PET bottle. Please try again."
+            self.ctx["reject_reason"] = reason
+            print(f"[CLASSIFYING] Rejected: {reason}")
             if class_name != "empty_cradle":
-                self._record_rejection("unknown", 0.0, self.ctx["reject_reason"])
+                self._record_rejection("non_pet" if class_name == "non_pet" else "unknown", 0.0, reason)
             self._transition(State.REJECTED)
             return
 
         # Valid PET bottle classified
         self.ctx["bottle_category"] = class_name
-        self.ctx["model_class"]     = result.get("raw_class", class_name)
-        self.ctx["ai_confidence"]   = confidence
-        print(f"[CLASSIFYING] ✅ Accepted: {class_name} ({confidence*100:.1f}% confidence)")
+        self.ctx["volume_ml"] = result.get("volume_ml")
+        self.ctx["shape"] = result.get("shape")
+        print(f"[CLASSIFYING] Matched profile: {self.ctx['model_class']} ({confidence*100:.1f}% confidence)")
         self._transition(State.WEIGHING)
 
     def _handle_weighing(self):
         """WEIGHING: Measure bottle weight and validate against fraud thresholds."""
         category = self.ctx["bottle_category"]
         print(f"\n[{State.WEIGHING}] ⚖️  Measuring weight for: {category}")
-        self._notify_ui("WEIGHING", {"message": "Checking bottle weight..."})
+        self._notify_ui("WEIGHING", {"message": "Checking bottle weight...", "category": category,
+                                      "volume_ml": self.ctx.get("volume_ml"), "shape": self.ctx.get("shape")})
 
         weight = self.hw.read_weight(category)
         self.ctx["weight_g"] = weight
@@ -339,6 +333,7 @@ class JunkVendMachine:
             model_class=self.ctx.get("model_class"),
         )
         self._notify_ui("PROCESSING", {"message": "Routing your bottle…", "category": category,
+                                       "volume_ml": self.ctx.get("volume_ml"), "shape": self.ctx.get("shape"),
                                        "weight_g": weight, "unit_value": credit_amount})
         self.hw.accept_bottle()
         tx = data_store.finalize_route(ref_no, accepted=True)
@@ -396,6 +391,8 @@ class JunkVendMachine:
             "message": "Thank you for recycling!" if self.ctx["receipt_printed"] else "Credited. Receipt unavailable; check your history.",
             "reference_no": self.ctx["reference_no"],
             "category": self.ctx["bottle_category"],
+            "volume_ml": self.ctx.get("volume_ml"),
+            "shape": self.ctx.get("shape"),
             "weight_g": self.ctx["weight_g"],
             "unit_value": self.ctx["credited_amount"],
             "credited_amount": self.ctx.get("credited_amount", 0),

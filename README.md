@@ -26,7 +26,7 @@ JunkVend/
 |   +-- ai/
 |   |   +-- classifier.py             # YOLOv8n-cls ONNX inference engine
 |   |   +-- models/
-|   |       +-- best.onnx             # Trained 5-class bottle classifier (224x224)
+|   |       +-- best.onnx             # Legacy five-size preview model
 |   +-- cloud/
 |       +-- supabase_client.py        # Syncs pending records from the SQLite ledger
 |       +-- supabase_schema.sql       # Tables and permissions for cloud sync
@@ -61,7 +61,7 @@ pip install -r rpi/requirements.txt
 python rpi/test_mock.py
 ```
 
-### 3. Test the AI model (`best.onnx`)
+### 3. Test the camera and PET profile model
 Test on sample images:
 ```bash
 python rpi/test_ai.py --image test_images
@@ -70,16 +70,12 @@ Or test live with your webcam:
 ```bash
 python rpi/test_ai.py --webcam
 ```
-The first webcam run downloads the small YOLO bottle detector. Show **one empty
-bottle** with a known size label, upright against a plain background, with
-light in front of the bottle and the full bottle in view. The test draws a box
-around the bottle and shows a stable size guess after three matching frames
-at 85% confidence or higher. Compare the guess against the printed volume.
-Press `q` to quit, or use `--camera 1` if the default camera is wrong.
-
-The detector can also box glass or reusable bottles. The size classifier only
-knows 250 mL, 350 mL, 500 mL, 1 L, and 1.5 L, so even a high-confidence guess
-may be wrong. The camera test does not confirm PET material or an empty bottle.
+Follow [PET_MODEL.md](PET_MODEL.md) to train and install `pet_acceptance.onnx`.
+With that model, the camera test and Pi controller use the same visual PET
+eligibility and shape/size classification. The supplied `best.onnx` remains
+available for size preview when the new weights are absent. The first webcam
+run downloads the bottle detector. Show one full bottle in good light; press
+`q` to quit or use `--camera 1` to select a different camera.
 
 ### 4. Run the full machine + dashboards
 ```bash
@@ -243,10 +239,13 @@ and [system diagrams](diagrams/view_diagrams.html).
 
 ## AI Pipeline
 
-* **Model:** YOLOv8n-cls exported to ONNX (`224x224`, ~5.8 MB)
-* **Trained Classes (`best.onnx`):** `pb_250ml`, `pb_350ml`, `pb_500ml`, `pb_1L`, `pb_1.5L`
-* **Mapped Categories & Payouts:**
-  * `pb_250ml`, `pb_350ml` -> `pet_small` (PHP 0.50, `10g-20g`)
-  * `pb_500ml` -> `pet_medium` (PHP 1.00, `16g-30g`)
-  * `pb_1L`, `pb_1.5L` -> `pet_large` (PHP 1.50, `28g-50g`)
-* **Confidence Threshold:** >= 85% over 3 consecutive frames
+The detector isolates one complete bottle. The trained `pet_acceptance.onnx`
+classifier distinguishes eligible shape/size profiles, `non_pet`, and
+`unsupported_pet`. The same exact profile must appear with at least 85%
+confidence in three consecutive frames. `best.onnx` provides size preview only.
+
+| Supported profile volume | Category | Fixed value | Weight range |
+| --- | --- | --- | --- |
+| 250 mL or 350 mL | PET Small | PHP 0.50 | 10–20 g |
+| 500 mL | PET Medium | PHP 1.00 | 16–30 g |
+| 1 L or 1.5 L | PET Large | PHP 1.50 | 28–50 g |

@@ -1,5 +1,6 @@
 """
-test_ai.py - Test the trained best.onnx model on image files or a live webcam.
+Test visual PET profiles on images or a live camera. Without the acceptance
+model, use the legacy classifier as a size-only preview.
 
 Usage (from JunkVend/ or JunkVend/rpi/):
     python rpi/test_ai.py --image path/to/bottle.jpg
@@ -18,8 +19,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import cv2
 from ai.classifier import PredictionStreak, YOLOClassifier
+from ai.pet_inspection import PETClassifier, PETInspector
 from ai.webcam_detection import DETECTOR_MODEL, WebcamBottleDetector, crop_bottle
-from config import CAMERA_INDEX, CONFIDENCE_THRESHOLD, CONSECUTIVE_FRAMES_REQUIRED
+from config import (CAMERA_HEIGHT, CAMERA_INDEX, CAMERA_SOURCE, CAMERA_WIDTH,
+                    CONFIDENCE_THRESHOLD, CONSECUTIVE_FRAMES_REQUIRED, DEFAULT_PET_MODEL_PATH,
+                    PET_MODEL_PATH, PROTOTYPE_BOTTLE_DETECTOR)
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
@@ -34,7 +38,7 @@ def print_result(label: str, result: dict):
     )
 
 
-def test_images(clf: YOLOClassifier, target: str):
+def test_images(clf, target: str, inspector=None):
     if os.path.isdir(target):
         files = [
             os.path.join(target, f)
@@ -51,14 +55,21 @@ def test_images(clf: YOLOClassifier, target: str):
         print(f"No images found in: {target}")
         sys.exit(1)
 
-    print(f"\nTesting {len(files)} image(s) with best.onnx:\n")
+    print(f"\nTesting {len(files)} image(s) - {'PET profile (single frame)' if inspector else 'size preview only'}:\n")
     for path in files:
         frame = cv2.imread(path)
         if frame is None:
             print(f"  [SKIP] Could not read image: {path}")
             continue
-        res = clf.predict(frame)
-        print_result(os.path.basename(path), res)
+        if inspector:
+            observation = inspector.inspect_frame(frame)
+            result = observation.prediction
+            detail = observation.issue or f"{result['raw_class']} ({result['confidence']:.1%})"
+            if result and result["confidence"] < CONFIDENCE_THRESHOLD:
+                detail = "Uncertain - " + detail
+            print(f"  {os.path.basename(path)}: {detail}")
+        else:
+            print_result(os.path.basename(path), clf.predict(frame, verbose=False))
 
 
 def inspect_webcam_frame(frame, detector, clf, streak):
@@ -72,42 +83,54 @@ def inspect_webcam_frame(frame, detector, clf, streak):
 
     label = result["raw_class"].removeprefix("pb_")
     guess = f"Size guess: {label} | {result['confidence']:.1%}"
-    if count >= CONSECUTIVE_FRAMES_REQUIRED:
-        return boxes, "Stable size guess", guess, (40, 220, 60)
     if count == 0:
-        return boxes, "Unsure of size", guess, (0, 190, 255)
-    return boxes, f"Hold still ({count}/{CONSECUTIVE_FRAMES_REQUIRED})", guess, (0, 190, 255)
+        guess = "Uncertain: " + guess
+    return boxes, "Size preview only - PET unverified", guess, (0, 190, 255)
 
 
-def test_webcam(clf: YOLOClassifier, cam_index: int, detector_model=DETECTOR_MODEL):
-    cap = cv2.VideoCapture(cam_index)
-    if not cap.isOpened():
-        cap.release()
-        print(f"Could not open webcam at index {cam_index}. Close other camera apps or try --camera 1.")
-        sys.exit(1)
+def inspect_pet_frame(frame, inspector, streak):
+    observation = inspector.inspect_frame(frame)
+    result = observation.prediction
+    count = streak.update(result)
+    waiting, accepted, rejected = (0, 190, 255), (40, 220, 60), (0, 0, 245)
+    if observation.issue:
+        return observation.boxes, "No eligibility decision", observation.issue, waiting
+    if count == 0:
+        return observation.boxes, "Uncertain - not eligible", f"Confidence: {result['confidence']:.1%}", waiting
+    if count < CONSECUTIVE_FRAMES_REQUIRED:
+        return observation.boxes, f"Hold still ({count}/{CONSECUTIVE_FRAMES_REQUIRED})", "Checking bottle profile", waiting
+    if not result["eligible"]:
+        return observation.boxes, "Ineligible bottle", result["reason"], rejected
+    detail = f"{result['shape'].title()} | {result['volume_ml']} mL | {result['class_name'].replace('_', ' ').upper()} | {result['confidence']:.1%}"
+    return observation.boxes, "Eligible PET profile - visual check", detail, accepted
+
+
+def test_webcam(clf, camera_source, detector, inspector=None):
+    if camera_source == "picamera2":
+        from hardware.peripherals import PiCameraCapture
+
+        cap = PiCameraCapture(CAMERA_WIDTH, CAMERA_HEIGHT)
+    else:
+        cap = cv2.VideoCapture(camera_source)
+        if not cap.isOpened():
+            cap.release()
+            raise RuntimeError(f"Could not open camera {camera_source}. Close other camera apps or try --camera 1.")
 
     gui_available = True
     streak = PredictionStreak()
     last_report = 0.0
     try:
-        print("Loading the bottle detector (the first run may download yolov8n.pt)...", flush=True)
-        try:
-            detector = WebcamBottleDetector(detector_model)
-        except (ImportError, OSError, RuntimeError, ValueError) as exc:
-            print(f"Could not load the webcam bottle detector: {exc}", file=sys.stderr)
-            print("Check that Ultralytics is installed and the model can download, "
-                  "or supply a local detector with --detector-model.", file=sys.stderr)
-            sys.exit(1)
-
-        print(f"\nWebcam started (camera {cam_index}). Press 'q' or Ctrl+C to stop.")
-        print("The camera guesses bottle size; it does not verify PET or accept deposits.\n")
+        print(f"\nCamera {camera_source} started. Press 'q' or Ctrl+C to stop.\n")
         while True:
             ret, frame = cap.read()
             if not ret:
                 print("Failed to grab frame.")
                 break
 
-            boxes, status, detail, color = inspect_webcam_frame(frame, detector, clf, streak)
+            if inspector:
+                boxes, status, detail, color = inspect_pet_frame(frame, inspector, streak)
+            else:
+                boxes, status, detail, color = inspect_webcam_frame(frame, detector, clf, streak)
 
             if gui_available:
                 try:
@@ -140,20 +163,34 @@ def test_webcam(clf: YOLOClassifier, cam_index: int, detector_model=DETECTOR_MOD
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Test JunkVend best.onnx bottle classifier")
+    parser = argparse.ArgumentParser(description="Test JunkVend PET profiles or preview bottle size")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--image", help="Path to a bottle image or folder of images")
-    group.add_argument("--webcam", action="store_true", help="Find bottles and estimate their size from webcam")
-    parser.add_argument("--camera", type=int, default=CAMERA_INDEX, help="Webcam index (default from config.py)")
-    parser.add_argument("--detector-model", default=DETECTOR_MODEL,
-                        help="Path to a local YOLO bottle detector for --webcam (default: yolov8n.pt)")
+    group.add_argument("--webcam", action="store_true", help="Run the visual inspection on a camera")
+    parser.add_argument("--camera", type=int, help="OpenCV camera index (overrides JUNKVEND_CAMERA_SOURCE)")
+    parser.add_argument("--detector-model", default=PROTOTYPE_BOTTLE_DETECTOR or DETECTOR_MODEL,
+                        help="Local YOLO bottle detector weights (default: yolov8n.pt)")
+    parser.add_argument("--pet-model", help="Trained PET acceptance ONNX model (see PET_MODEL.md)")
     args = parser.parse_args()
 
-    clf = YOLOClassifier()
-    if args.image:
-        test_images(clf, args.image)
-    else:
-        test_webcam(clf, args.camera, args.detector_model)
+    try:
+        path = args.pet_model or PET_MODEL_PATH
+        has_pet_model = args.pet_model is not None or path != DEFAULT_PET_MODEL_PATH or os.path.isfile(path)
+        clf = PETClassifier(path) if has_pet_model else YOLOClassifier()
+        if not has_pet_model:
+            print("Size preview only: install trained PET acceptance weights (see PET_MODEL.md).")
+        detector = None
+        if args.webcam or has_pet_model:
+            print("Loading bottle detector (the first run may download yolov8n.pt)...", flush=True)
+            detector = WebcamBottleDetector(args.detector_model)
+        inspector = PETInspector(detector, clf) if has_pet_model else None
+        if args.image:
+            test_images(clf, args.image, inspector)
+        else:
+            source = args.camera if args.camera is not None else (CAMERA_SOURCE or CAMERA_INDEX)
+            test_webcam(clf, source, detector, inspector)
+    except (ImportError, OSError, RuntimeError, ValueError) as exc:
+        parser.exit(1, f"AI test error: {exc}\n")
 
 
 if __name__ == "__main__":

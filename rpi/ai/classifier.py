@@ -6,6 +6,7 @@
 # Requires: ultralytics, onnxruntime, opencv-python
 # =============================================================================
 
+import math
 import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -21,14 +22,15 @@ from config import (
 
 
 class PredictionStreak:
-    """Count consecutive high-confidence predictions of the same exact size."""
+    """Count consecutive high-confidence predictions of the same class."""
 
     def __init__(self):
         self.raw_class = None
         self.count = 0
 
     def update(self, result):
-        if result is None or result["confidence"] < CONFIDENCE_THRESHOLD:
+        if (result is None or not math.isfinite(result["confidence"])
+                or result["confidence"] < CONFIDENCE_THRESHOLD):
             self.raw_class = None
             self.count = 0
         elif result["raw_class"] != self.raw_class:

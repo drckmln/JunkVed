@@ -18,7 +18,7 @@ from config import (
     CAMERA_INDEX, CAMERA_WIDTH, CAMERA_HEIGHT,
     ESP32_PORT, ESP32_BAUD_RATE, QR_DEVICE, QR_SERIAL_PORT, QR_BAUD_RATE,
     PRINTER_DEVICE, PRINTER_SERIAL_PORT, PRINTER_BAUD_RATE, BIN_EMPTY_CM, BIN_FULL_CM,
-    FEEDER_ENABLED, FEED_PULSE_MS, CAMERA_SOURCE, PROTOTYPE_BOTTLE_DETECTOR,
+    FEEDER_ENABLED, FEED_PULSE_MS, CAMERA_SOURCE, PROTOTYPE_BOTTLE_DETECTOR, PET_MODEL_PATH,
 )
 from hardware.esp32_link import ESP32Link, HardwareFault
 
@@ -89,26 +89,15 @@ class HardwareController:
         Captures camera frame(s) and runs the AI classifier.
         Returns classification result dict: {"class_name": str, "confidence": float}
         """
-        if hasattr(self.classifier, "classify_stable"):
-            result = self.classifier.classify_stable(self.camera)
-            if result is None:
-                return {"class_name": "unknown", "confidence": 0.0}
-            return result
-
-        frame = self.camera.capture_frame()
-        return self.classifier.predict(frame)
+        if self.mock:
+            return self.classifier.predict(self.camera.capture_frame())
+        return self.pet_inspector.classify_stable(self.capture_frame)
 
     def capture_frame(self):
         """Captures a frame from the real OpenCV camera when USE_MOCK_HARDWARE=False."""
         ret, frame = self.cap.read()
         if not ret:
             raise HardwareFault("Failed to read frame from camera")
-        if self.detector is not None:
-            from ai.webcam_detection import crop_bottle
-            boxes = self.detector.find_bottles(frame)
-            if len(boxes) != 1:
-                return None
-            return crop_bottle(frame, boxes[0])
         return frame
 
     def read_weight(self, expected_category: str = "pet_medium") -> float:
@@ -208,7 +197,8 @@ class HardwareController:
         """
         try:
             import cv2
-            from ai.classifier import YOLOClassifier
+            from ai.pet_inspection import PETClassifier, PETInspector
+            from ai.webcam_detection import WebcamBottleDetector
             from hardware.peripherals import HIDQRScanner, SerialQRScanner
 
             if bool(QR_DEVICE) == bool(QR_SERIAL_PORT):
@@ -223,6 +213,11 @@ class HardwareController:
             if FEEDER_ENABLED and not 100 <= FEED_PULSE_MS <= 1500:
                 raise HardwareFault("Feeder pulse must be 100–1500 ms")
 
+            classifier = PETClassifier(PET_MODEL_PATH)
+            if not os.path.isfile(PROTOTYPE_BOTTLE_DETECTOR):
+                raise HardwareFault("Bottle detector weights not found; install them before starting the kiosk")
+            self.pet_inspector = PETInspector(WebcamBottleDetector(PROTOTYPE_BOTTLE_DETECTOR), classifier)
+
             # Camera
             if CAMERA_SOURCE == "picamera2":
                 from hardware.peripherals import PiCameraCapture
@@ -233,18 +228,6 @@ class HardwareController:
                     raise HardwareFault("Could not open the configured OpenCV/V4L2 camera")
                 self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, CAMERA_WIDTH)
                 self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, CAMERA_HEIGHT)
-
-            # AI Classifier
-            self.classifier = YOLOClassifier()
-            self.detector = None
-            if PROTOTYPE_BOTTLE_DETECTOR:
-                from ai.webcam_detection import WebcamBottleDetector
-                if not os.path.isfile(PROTOTYPE_BOTTLE_DETECTOR):
-                    raise HardwareFault("Configured detector weights not found; download them before the demo")
-                self.detector = WebcamBottleDetector(PROTOTYPE_BOTTLE_DETECTOR)
-
-            # Camera wrapper that uses OpenCV
-            self.camera = self  # self.capture_frame handles it
 
             # Serial link to ESP32
             self.qr_scanner = (SerialQRScanner(QR_SERIAL_PORT, QR_BAUD_RATE)
